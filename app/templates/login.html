@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <title>Console Integrado - IFCE Redes II</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/bootstrap.min.css') }}">
+    <style>
+        body { background-color: #1a1e21; color: #f8f9fa; display: flex; align-items: center; justify-content: center; height: 100vh; }
+        .login-card { background: #2b3035; padding: 2rem; border-radius: 10px; width: 350px; box-shadow: 0 4px 15px rgba(0,0,0,0.5); }
+    </style>
+</head>
+<body>
+    <div class="login-card">
+        <h4 class="text-center mb-3">IFCE Console N2</h4>
+        {% with messages = get_flashed_messages() %}
+            {% if messages %}
+                <div class="alert alert-danger py-1">{{ messages[0] }}</div>
+            {% endif %}
+        {% endwith %}
+        <form method="POST">
+            <div class="mb-3">
+                <label>Utilizador</label>
+                <input type="text" name="username" class="form-control" required>
+            </div>
+            <div class="mb-3">
+                <label>Palavra-passe</label>
+                <input type="password" name="password" class="form-control" required>
+            </div>
+            <button type="submit" class="btn btn-primary w-100">Entrar</button>
+        </form>
+        <div class="mt-3 text-muted small text-center">
+            Perfis disponíveis:<br>
+            admin / operador / leitor
+        </div>
+    </div>
+</body>
+</html>

@@ -1,0 +1,23 @@
+<div class="card mt-3" id="mailbox">
+  <div class="card-header d-flex flex-wrap gap-2 align-items-center">
+    <strong class="me-2">Caixa de e-mail</strong>
+    <select id="mb-account" class="form-select form-select-sm w-auto" aria-label="Conta de e-mail"></select>
+    <div class="btn-group btn-group-sm" role="group" aria-label="Pasta">
+      <button type="button" class="btn btn-outline-success active" data-folder="INBOX">Recebidas</button>
+      <button type="button" class="btn btn-outline-success" data-folder="Sent">Enviados</button>
+    </div>
+    <button type="button" class="btn btn-sm btn-outline-secondary" id="mb-refresh">Atualizar</button>
+    <small class="text-muted ms-auto" id="mb-updated" role="status"></small>
+  </div>
+  <div class="row g-0">
+    <div class="col-md-5 border-end" style="max-height:360px;overflow-y:auto">
+      <div id="mb-status" class="p-2 small" role="status"></div>
+      <div class="list-group list-group-flush" id="mb-list"></div>
+    </div>
+
+    <div class="col-md-7 p-3" id="mb-reader">
+      <p class="text-muted mb-0">Selecione uma mensagem para ler.</p>
+    </div>
+  </div>
+</div>
+<script src="{{ url_for('static', filename='js/mailbox.js') }}"></script>

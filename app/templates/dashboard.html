@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Console Integrado de Serviços - IFCE N2</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/bootstrap.min.css') }}">
+    <script src="{{ url_for('static', filename='js/chart.umd.min.js') }}"></script>
+    <style>
+        :root {
+            --sidebar-bg: #0b3c26;
+            --sidebar-hover: #135838;
+            --main-bg: #f4f6f9;
+            --card-border: #e9ecef;
+        }
+
+        body {
+            background-color: var(--main-bg);
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+            margin: 0;
+            overflow-x: hidden;
+        }
+
+        /* Layout com Sidebar Fixo */
+        .wrapper { display: flex; width: 100vw; min-height: 100vh; }
+        .sidebar {
+            width: 260px;
+            background-color: var(--sidebar-bg);
+            color: #ffffff;
+            flex-shrink: 0;
+            display: flex;
+            flex-direction: column;
+        }
+        .content { flex-grow: 1; display: flex; flex-direction: column; }
+
+        /* Marca IFCE */
+        .brand-box {
+            padding: 1.5rem 1.25rem;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .brand-icon {
+            width: 32px; height: 32px; background: #198754; border-radius: 6px;
+            display: flex; align-items: center; justify-content: center; font-weight: bold;
+        }
+
+        /* Menu da Sidebar */
+        .nav-sidebar { padding: 1rem 0; list-style: none; margin: 0; }
+        .nav-sidebar .nav-link {
+            color: #cfd8dc;
+            padding: 0.75rem 1.25rem;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            text-decoration: none;
+            font-weight: 500;
+            font-size: 0.95rem;
+            transition: all 0.2s;
+        }
+        .nav-sidebar .nav-link:hover, .nav-sidebar .nav-link.active {
+            color: #ffffff;
+            background-color: var(--sidebar-hover);
+            border-left: 4px solid #20c997;
+        }
+        .badge-parte2 { font-size: 0.7rem; background: rgba(255,255,255,0.15); color: #a0aec0; }
+
+        /* Top Header */
+        .top-header {
+            background: #ffffff;
+            border-bottom: 1px solid var(--card-border);
+            padding: 0.85rem 2rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        /* Cards & Dashboard Content */
+        .main-container { padding: 1.75rem 2rem; }
+        .card-custom {
+            background: #ffffff;
+            border: 1px solid var(--card-border);
+            border-radius: 10px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.02);
+            padding: 1.25rem;
+            height: 100%;
+        }
+        .metric-val { font-size: 1.6rem; font-weight: 700; color: #212529; margin-top: 4px; }
+        .metric-title { font-size: 0.85rem; color: #6c757d; text-transform: uppercase; letter-spacing: 0.5px; }
+
+        /* Status Pills */
+        .status-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            font-weight: 600;
+        }
+        .status-online { background: #e6f4ea; color: #137333; }
+
+        .terminal-box {
+            background: #1e1e1e;
+            color: #00ff66;
+            font-family: monospace;
+            padding: 1rem;
+            border-radius: 8px;
+            font-size: 0.85rem;
+            max-height: 220px;
+            overflow-y: auto;
+        }
+    </style>
+</head>
+<body>
+
+<div class="wrapper">
+    <!-- Sidebar Navegação -->
+    <nav class="sidebar">
+        <div class="brand-box">
+            <div class="brand-icon">IF</div>
+            <div>
+                <div class="fw-bold" style="font-size: 0.9rem; line-height: 1.1;">INSTITUTO FEDERAL</div>
+                <small class="text-white-50" style="font-size: 0.75rem;">Ceará • Redes II</small>
+            </div>
+        </div>
+        <ul class="nav-sidebar">
+            <li><a href="#sec-visao-geral" class="nav-link active" onclick="switchTab('sec-visao-geral', this)">Visão geral</a></li>
+            <li><a href="#sec-arquivos" class="nav-link" onclick="switchTab('sec-arquivos', this)">Arquivos / FTP</a></li>
+            <li><a href="#sec-email" class="nav-link" onclick="switchTab('sec-email', this)">E-mail (SMTP/IMAP)</a></li>
+            <li><a href="#sec-ssh" class="nav-link" onclick="switchTab('sec-ssh', this)">&gt;_ Acesso SSH</a></li>
+            <li><a href="#sec-logs" class="nav-link" onclick="switchTab('sec-logs', this)">Logs técnicos</a></li>
+            <li><a href="#" class="nav-link disabled text-muted">Auditoria <span class="badge badge-parte2 ms-auto">Parte 2</span></a></li>
+            <li><a href="#" class="nav-link disabled text-muted">Novos serviços <span class="badge badge-parte2 ms-auto">Parte 2</span></a></li>
+        </ul>
+    </nav>
+
+    <!-- Área Principal -->
+    <div class="content">
+        <!-- Barra Superior -->
+        <header class="top-header">
+            <span class="text-muted fw-medium">Console integrado de serviços <span class="badge bg-light text-dark border ms-2">N2 - Parte 1</span></span>
+            <div class="d-flex align-items-center gap-3">
+                <span class="badge bg-secondary">Debian • 192.168.100.10</span>
+                <div class="dropdown">
+                    <span class="fw-semibold text-dark">Pedro Bezerra</span>
+                    <span class="badge bg-info text-dark ms-1">{{ user.role }}</span>
+                    <a href="/logout" class="btn btn-outline-danger btn-sm ms-3">Sair</a>
+                </div>
+            </div>
+        </header>
+
+        <!-- Conteúdo do Dashboard -->
+        <main class="main-container">
+            
+            <!-- SECÇÃO 1: VISÃO GERAL -->
+            <div id="sec-visao-geral" class="tab-section">
+                <div class="d-flex justify-content-between align-items-center mb-4">
+                    <div>
+                        <h4 class="fw-bold mb-1">Visão geral do servidor</h4>
+                        <span class="status-pill status-online"><span id="dot-status">●</span> Conectado • Atualizado em tempo real</span>
+                    </div>
+                    <button class="btn btn-primary btn-sm px-3" onclick="updateMetrics()">Atualizar Agora</button>
+                </div>
+
+                <!-- 4 Cartões de Métricas -->
+                <div class="row g-3 mb-4">
+                    <div class="col-md-3">
+                        <div class="card-custom">
+                            <span class="metric-title">Uso de CPU</span>
+                            <div class="metric-val" id="cpu-val">0%</div>
+                            <div class="progress mt-2" style="height: 6px;">
+                                <div id="cpu-bar" class="progress-bar bg-primary" style="width: 0%"></div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="card-custom">
+                            <span class="metric-title">Memória RAM</span>
+                            <div class="metric-val" id="mem-val">0 / 0 GB</div>
+                            <small class="text-muted" id="mem-sub">Alocação do sistema</small>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="card-custom">
+                            <span class="metric-title">Disco (/srv/portal)</span>
+                            <div class="metric-val" id="disk-val">0 / 0 GB</div>
+                            <small class="text-muted">Armazenamento em uso</small>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="card-custom">
+                            <span class="metric-title">Uptime Servidor</span>
+                            <div class="metric-val" id="uptime-val">--</div>
+                            <small class="text-muted">Tempo contínuo ativo</small>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Gráficos -->
+                <div class="row g-3 mb-4">
+                    <div class="col-md-8">
+                        <div class="card-custom">
+                            <h6 class="fw-bold mb-3">CPU e Memória (Últimos minutos)</h6>
+                            <canvas id="chartCpuMem" height="110"></canvas>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="card-custom">
+                            <h6 class="fw-bold mb-3">Latência HTTP (Apache)</h6>
+                            <canvas id="chartHttp" height="220"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tabela de Serviços -->
+                <div class="card-custom mb-4">
+                    <h6 class="fw-bold mb-3">Estado Geral dos Serviços</h6>
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Serviço</th>
+                                    <th>Porta</th>
+                                    <th>Estado</th>
+                                    <th>Último Teste</th>
+                                </tr>
+                            </thead>
+                            <tbody id="services-tbody">
+                                <!-- Preenchido via JS -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SECÇÃO 2: ARQUIVOS / FTP -->
+            <div id="sec-arquivos" class="tab-section d-none">
+                <h4 class="fw-bold mb-3">Gestão de Arquivos &amp; FTP</h4>
+                <div class="card-custom mb-4">
+                    <h6>Upload FTP + Validação de Integridade SHA-256</h6>
+                    <p class="text-muted small">O arquivo será enviado via protocolo FTP e validado realizando requisição HTTP em <code>http://192.168.100.10/arquivos/</code>.</p>
+                    <form id="ftpForm" class="row g-3 align-items-center">
+                        <div class="col-md-8">
+                            <input type="file" id="ftpFile" class="form-control" required>
+                        </div>
+                        <div class="col-md-4">
+                            <button type="submit" class="btn btn-primary w-100">Enviar Ficheiro via FTP</button>
+                        </div>
+                    </form>
+                    <div id="ftpResult" class="mt-3"></div>
+                </div>
+            </div>
+
+            <!-- SECÇÃO 3: EMAIL -->
+            <div id="sec-email" class="tab-section d-none">
+                <h4 class="fw-bold mb-3">Serviço de E-mail (SMTP &amp; IMAP)</h4>
+                <div class="card-custom mb-4">
+                    <h6>Enviar Mensagem e Guardar na Pasta Enviados</h6>
+                    <form id="emailForm" class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label">Remetente</label>
+                            <input type="text" id="emailSender" value="pedro@seusite.com" class="form-control" required>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Palavra-passe IMAP</label>
+                            <input type="password" id="emailPass" class="form-control" placeholder="Sua senha do Linux" required>
+                        </div>
+                        <div class="col-md-12">
+                            <label class="form-label">Destinatário</label>
+                            <input type="text" id="emailRecipient" value="suporte@seusite.com" class="form-control" required>
+                        </div>
+                        <div class="col-md-12">
+                            <label class="form-label">Assunto</label>
+                            <input type="text" id="emailSubject" value="Avaliacao N2" class="form-control" required>
+                        </div>
+                        <div class="col-md-12">
+                            <label class="form-label">Mensagem</label>
+                            <textarea id="emailBody" class="form-control" rows="3" required>Teste de envio e integridade da pasta Sent via IMAP.</textarea>
+                        </div>
+                        <div class="col-md-12">
+                            <button type="submit" class="btn btn-primary">Enviar E-mail</button>
+                        </div>
+                    </form>
+                    <div id="emailResult" class="mt-3"></div>
+                </div>
+		{% include '_mailbox.html' %}
+            </div>
+
+            <!-- SECÇÃO 4: SSH -->
+            <div id="sec-ssh" class="tab-section d-none">
+                <h4 class="fw-bold mb-3">Acesso e Gestão SSH</h4>
+                <div class="card-custom mb-4">
+                    <h6>Alteração do Hostname Remoto (Apenas perfil Admin)</h6>
+                    <p class="text-muted small">Muda o nome do servidor através de uma ligação SSH automatizada com chave Ed25519.</p>
+                    <form id="sshForm" class="row g-3">
+                        <div class="col-md-8">
+                            <input type="text" id="newHostname" placeholder="Novo Hostname (ex: servidor-n2-teste)" class="form-control" required>
+                        </div>
+                        <div class="col-md-4">
+                            <button type="submit" class="btn btn-warning w-100 fw-bold">Alterar Nome via SSH</button>
+                        </div>
+                    </form>
+                    <div id="sshResult" class="mt-3"></div>
+                </div>
+            </div>
+
+            <!-- SECÇÃO 5: LOGS -->
+            <div id="sec-logs" class="tab-section d-none">
+                <h4 class="fw-bold mb-3">Logs Técnicos do Sistema</h4>
+                <div class="card-custom mb-4">
+                    <h6>Últimos Registos do Journalctl</h6>
+                    <div id="logsTerminal" class="terminal-box mt-2">
+                        A carregar logs...
+                    </div>
+                </div>
+            </div>
+
+        </main>
+    </div>
+</div>
+
+<script>
+    // Gráfico Dual CPU / Memória
+    const ctxCpu = document.getElementById('chartCpuMem').getContext('2d');
+    const chartCpu = new Chart(ctxCpu, {
+        type: 'line',
+        data: {
+            labels: [],
+            datasets: [
+                { label: 'CPU (%)', data: [], borderColor: '#0d6efd', backgroundColor: 'rgba(13,110,253,0.1)', fill: true, tension: 0.3 },
+                { label: 'RAM (GB)', data: [], borderColor: '#198754', tension: 0.3 }
+            ]
+        },
+        options: { responsive: true, scales: { y: { beginAtZero: true } } }
+    });
+
+    // Gráfico Latência HTTP
+    const ctxHttp = document.getElementById('chartHttp').getContext('2d');
+    const chartHttp = new Chart(ctxHttp, {
+        type: 'line',
+        data: {
+            labels: [],
+            datasets: [{ label: 'Latência (ms)', data: [], borderColor: '#ffc107', tension: 0.3 }]
+        },
+        options: { responsive: true, scales: { y: { beginAtZero: true } } }
+    });
+
+    // Função de Troca de Abas
+    function switchTab(sectionId, element) {
+        document.querySelectorAll('.tab-section').forEach(el => el.classList.add('d-none'));
+        document.getElementById(sectionId).classList.remove('d-none');
+        document.querySelectorAll('.nav-link').forEach(el => el.classList.remove('active'));
+        element.classList.add('active');
+    }
+
+    // Polling de Métricas
+    function updateMetrics() {
+        fetch('/api/metrics')
+            .then(r => r.json())
+            .then(data => {
+                const m = data.metrics;
+                document.getElementById('cpu-val').innerText = m.cpu + '%';
+                document.getElementById('cpu-bar').style.width = m.cpu + '%';
+                document.getElementById('mem-val').innerText = m.mem_used_gb + ' / ' + m.mem_total_gb + ' GB';
+                document.getElementById('disk-val').innerText = m.disk_used_gb + ' / ' + m.disk_total_gb + ' GB';
+                document.getElementById('uptime-val').innerText = m.uptime;
+
+                // Atualizar Gráficos
+                if (chartCpu.data.labels.length > 8) {
+                    chartCpu.data.labels.shift();
+                    chartCpu.data.datasets[0].data.shift();
+                    chartCpu.data.datasets[1].data.shift();
+                    chartHttp.data.labels.shift();
+                    chartHttp.data.datasets[0].data.shift();
+                }
+                chartCpu.data.labels.push(m.timestamp);
+                chartCpu.data.datasets[0].data.push(m.cpu);
+                chartCpu.data.datasets[1].data.push(m.mem_used_gb);
+                chartCpu.update();
+
+                chartHttp.data.labels.push(m.timestamp);
+                chartHttp.data.datasets[0].data.push(m.http_latency_ms || 0);
+                chartHttp.update();
+
+                // Tabela Serviços
+                const tbody = document.getElementById('services-tbody');
+                tbody.innerHTML = '';
+                data.services.forEach(s => {
+                    const badge = s.state === 'Ativo' ? '<span class="badge bg-success">Ativo</span>' : '<span class="badge bg-danger">Inativo</span>';
+                    tbody.innerHTML += `<tr><td class="fw-semibold">${s.name}</td><td><code>${s.port}</code></td><td>${badge}</td><td class="text-muted">${m.timestamp}</td></tr>`;
+                });
+
+                // Logs
+                const logBox = document.getElementById('logsTerminal');
+                logBox.innerHTML = data.logs.join('<br>');
+            });
+    }
+
+    setInterval(updateMetrics, 4000);
+    updateMetrics();
+
+    // Handlers de Formulários
+    document.getElementById('ftpForm').addEventListener('submit', function(e) {
+        e.preventDefault();
+        const formData = new FormData();
+        formData.append('file', document.getElementById('ftpFile').files[0]);
+        fetch('/api/ftp/upload', { method: 'POST', body: formData })
+            .then(r => r.json().then(b => ({ status: r.status, body: b })))
+            .then(res => {
+                const div = document.getElementById('ftpResult');
+                const b = res.body || {};
+                const box = document.createElement('div');
+                if (res.status >= 400 || !b.success) {
+                    box.className = 'alert alert-danger';
+                    box.textContent = 'Falha no upload: ' + (b.error || 'erro desconhecido');
+                } else {
+                    box.className = 'alert ' + (b.integrity_verified ? 'alert-success' : 'alert-warning');
+                    box.innerHTML = (b.integrity_verified
+                        ? 'Upload FTP concluído e integridade verificada!'
+                        : 'Upload concluído, mas a integridade NÃO foi confirmada.')
+                        + '<br>Hash Upload: <code>' + b.uploaded_hash + '</code>'
+                        + '<br>Hash HTTP: <code>' + b.http_hash + '</code>';
+                }
+                div.replaceChildren(box);
+            });
+    });
+
+    document.getElementById('emailForm').addEventListener('submit', function(e) {
+        e.preventDefault();
+        fetch('/api/email/send', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                sender: document.getElementById('emailSender').value,
+                password: document.getElementById('emailPass').value,
+                recipient: document.getElementById('emailRecipient').value,
+                subject: document.getElementById('emailSubject').value,
+                body: document.getElementById('emailBody').value
+            })
+        })
+        .then(r => r.json().then(b => ({ status: r.status, body: b })))
+        .then(res => {
+            const div = document.getElementById('emailResult');
+            if (res.status === 403) {
+                div.innerHTML = `<div class="alert alert-danger">${res.body.error}</div>`;
+            } else {
+                div.innerHTML = `<div class="alert alert-success">SMTP Sent: ${res.body.smtp_sent} | IMAP Saved to Sent: ${res.body.imap_stored}</div>`;
+            }
+        });
+    });
+
+    document.getElementById('sshForm').addEventListener('submit', function(e) {
+        e.preventDefault();
+        fetch('/api/ssh/hostname', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ hostname: document.getElementById('newHostname').value })
+        })
+        .then(r => r.json().then(b => ({ status: r.status, body: b })))
+        .then(res => {
+            const div = document.getElementById('sshResult');
+            if (res.status === 403) {
+                div.innerHTML = `<div class="alert alert-danger">${res.body.error}</div>`;
+            } else {
+                div.innerHTML = `<div class="alert alert-success">Hostname alterado de <strong>${res.body.original}</strong> para <strong>${res.body.updated}</strong></div>`;
+            }
+        });
+    });
+</script>
+<script src="{{ url_for('static', filename='js/filelist.js') }}"></script>
+</body>
+</html>
