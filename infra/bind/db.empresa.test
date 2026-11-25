@@ -1,0 +1,10 @@
+$TTL 300
+@   IN  SOA ns1.empresa.test. admin.empresa.test. (
+            2026112401 3600 900 604800 300 )
+@       IN  NS  ns1.empresa.test.
+@       IN  MX  10 mail.empresa.test.
+ns1     IN  A   192.168.100.10
+site    IN  A   192.168.100.10
+mail    IN  A   192.168.100.10
+console IN  A   192.168.100.10
+ubuntu  IN  A   192.168.100.20

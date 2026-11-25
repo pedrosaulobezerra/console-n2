@@ -1,0 +1,42 @@
+# T-DHCP-01/02 - concessao e reserva
+data: 2026-11-24T21:26:00-03:00 | versao: f105f8b | servidor: Debian 192.168.100.10 | cliente: Ubuntu 08:00:27:39:31:b3
+
+## concessoes (kea-leases4.csv)
+address,hwaddr,client_id,valid_lifetime,expire,subnet_id,fqdn_fwd,fqdn_rev,hostname,state,user_context,pool_id
+192.168.100.100,08:00:27:39:31:b3,01:08:00:27:39:31:b3,3600,1795569393,1,0,0,servidor-teste,0,,0
+192.168.100.100,08:00:27:39:31:b3,01:08:00:27:39:31:b3,3600,1795569393,1,0,0,servidor-teste,0,,0
+192.168.100.20,08:00:27:39:31:b3,01:08:00:27:39:31:b3,3600,1795569654,1,0,0,ubuntu,0,,0
+192.168.100.100,08:00:27:39:31:b3,01:08:00:27:39:31:b3,0,1795565793,1,0,0,servidor-teste,0,,0
+192.168.100.20,08:00:27:39:31:b3,01:08:00:27:39:31:b3,3600,1795569654,1,0,0,ubuntu,0,,0
+
+## log do Kea
+2026-11-24 21:20:44.467 INFO  [kea-dhcp4.dhcpsrv/103257.140091221624768] DHCPSRV_MEMFILE_LEASE_FILE_LOAD loading leases from file /var/lib/kea/kea-leases4.csv
+2026-11-24 21:20:44.467 INFO  [kea-dhcp4.dhcpsrv/103257.140091221624768] DHCPSRV_MEMFILE_EXTRACT_EXTENDED_INFO4 extracting extended info saw 1 leases, extended info sanity checks modified 0 / updated 0 leases and 0 leases have relay or remote id
+2026-11-24 21:20:44.467 INFO  [kea-dhcp4.dhcpsrv/103257.140091221624768] DHCPSRV_MEMFILE_LFC_SETUP setting up the Lease File Cleanup interval to 3600 sec
+2026-11-24 21:20:44.474 INFO  [kea-dhcp4.dhcpsrv/103257.140091221624768] DHCPSRV_CFGMGR_USE_ALLOCATOR using the iterative allocator for V4 leases in subnet 192.168.100.0/24
+2026-11-24 21:20:44.474 WARN  [kea-dhcp4.dhcp4/103257.140091221624768] DHCP4_MULTI_THREADING_INFO enabled: yes, number of threads: 2, queue size: 64
+2026-11-24 21:20:44.475 INFO  [kea-dhcp4.dhcp4/103257.140091221624768] DHCP4_STARTED Kea DHCPv4 server version 2.6.3 started
+2026-11-24 21:20:54.288 INFO  [kea-dhcp4.dhcp4/103257.140091188016832] DHCP4_QUERY_LABEL received query: [hwtype=1 08:00:27:39:31:b3], cid=[01:08:00:27:39:31:b3], tid=0xd4440cfd
+2026-11-24 21:20:54.288 INFO  [kea-dhcp4.packets/103257.140091188016832] DHCP4_PACKET_RECEIVED [hwtype=1 08:00:27:39:31:b3], cid=[01:08:00:27:39:31:b3], tid=0xd4440cfd: DHCPREQUEST (type 3) received from 0.0.0.0 to 255.255.255.255 on interface enp0s8
+2026-11-24 21:20:54.288 INFO  [kea-dhcp4.leases/103257.140091188016832] DHCP4_INIT_REBOOT [hwtype=1 08:00:27:39:31:b3], cid=[01:08:00:27:39:31:b3], tid=0xd4440cfd: client is in INIT-REBOOT state and requests address 10.0.2.15
+2026-11-24 21:20:54.288 INFO  [kea-dhcp4.packets/103257.140091188016832] DHCP4_PACKET_SEND [hwtype=1 08:00:27:39:31:b3], cid=[01:08:00:27:39:31:b3], tid=0xd4440cfd: trying to send packet DHCPNAK (type 6) from 192.168.100.10:67 to 255.255.255.255:68 on interface enp0s8
+2026-11-24 21:20:54.295 INFO  [kea-dhcp4.dhcp4/103257.140091179624128] DHCP4_QUERY_LABEL received query: [hwtype=1 08:00:27:39:31:b3], cid=[01:08:00:27:39:31:b3], tid=0xdd0d9a7
+2026-11-24 21:20:54.295 INFO  [kea-dhcp4.packets/103257.140091179624128] DHCP4_PACKET_RECEIVED [hwtype=1 08:00:27:39:31:b3], cid=[01:08:00:27:39:31:b3], tid=0xdd0d9a7: DHCPDISCOVER (type 1) received from 0.0.0.0 to 255.255.255.255 on interface enp0s8
+2026-11-24 21:20:54.295 INFO  [kea-dhcp4.leases/103257.140091179624128] DHCP4_LEASE_OFFER [hwtype=1 08:00:27:39:31:b3], cid=[01:08:00:27:39:31:b3], tid=0xdd0d9a7: lease 192.168.100.20 will be offered
+2026-11-24 21:20:54.295 INFO  [kea-dhcp4.packets/103257.140091179624128] DHCP4_PACKET_SEND [hwtype=1 08:00:27:39:31:b3], cid=[01:08:00:27:39:31:b3], tid=0xdd0d9a7: trying to send packet DHCPOFFER (type 2) from 192.168.100.10:67 to 192.168.100.20:68 on interface enp0s8
+2026-11-24 21:20:54.302 INFO  [kea-dhcp4.dhcp4/103257.140091188016832] DHCP4_QUERY_LABEL received query: [hwtype=1 08:00:27:39:31:b3], cid=[01:08:00:27:39:31:b3], tid=0xdd0d9a7
+2026-11-24 21:20:54.302 INFO  [kea-dhcp4.packets/103257.140091188016832] DHCP4_PACKET_RECEIVED [hwtype=1 08:00:27:39:31:b3], cid=[01:08:00:27:39:31:b3], tid=0xdd0d9a7: DHCPREQUEST (type 3) received from 0.0.0.0 to 255.255.255.255 on interface enp0s8
+2026-11-24 21:20:54.302 INFO  [kea-dhcp4.leases/103257.140091188016832] DHCP4_LEASE_ALLOC [hwtype=1 08:00:27:39:31:b3], cid=[01:08:00:27:39:31:b3], tid=0xdd0d9a7: lease 192.168.100.20 has been allocated for 3600 seconds
+2026-11-24 21:20:54.302 INFO  [kea-dhcp4.packets/103257.140091188016832] DHCP4_PACKET_SEND [hwtype=1 08:00:27:39:31:b3], cid=[01:08:00:27:39:31:b3], tid=0xdd0d9a7: trying to send packet DHCPACK (type 5) from 192.168.100.10:67 to 192.168.100.20:68 on interface enp0s8
+2026-11-24 21:20:54.374 INFO  [kea-dhcp4.dhcp4/103257.140091179624128] DHCP4_QUERY_LABEL received query: [hwtype=1 08:00:27:39:31:b3], cid=[01:08:00:27:39:31:b3], tid=0xa6bca1cf
+2026-11-24 21:20:54.374 INFO  [kea-dhcp4.packets/103257.140091179624128] DHCP4_PACKET_RECEIVED [hwtype=1 08:00:27:39:31:b3], cid=[01:08:00:27:39:31:b3], tid=0xa6bca1cf: DHCPREQUEST (type 3) received from 0.0.0.0 to 255.255.255.255 on interface enp0s8
+2026-11-24 21:20:54.375 INFO  [kea-dhcp4.leases/103257.140091179624128] DHCP4_INIT_REBOOT [hwtype=1 08:00:27:39:31:b3], cid=[01:08:00:27:39:31:b3], tid=0xa6bca1cf: client is in INIT-REBOOT state and requests address 192.168.100.100
+2026-11-24 21:20:54.375 INFO  [kea-dhcp4.packets/103257.140091179624128] DHCP4_PACKET_SEND [hwtype=1 08:00:27:39:31:b3], cid=[01:08:00:27:39:31:b3], tid=0xa6bca1cf: trying to send packet DHCPNAK (type 6) from 192.168.100.10:67 to 255.255.255.255:68 on interface enp0s8
+2026-11-24 21:20:54.375 INFO  [kea-dhcp4.dhcp4/103257.140091188016832] DHCP4_QUERY_LABEL received query: [hwtype=1 08:00:27:39:31:b3], cid=[01:08:00:27:39:31:b3], tid=0x86ca17ef
+2026-11-24 21:20:54.375 INFO  [kea-dhcp4.packets/103257.140091188016832] DHCP4_PACKET_RECEIVED [hwtype=1 08:00:27:39:31:b3], cid=[01:08:00:27:39:31:b3], tid=0x86ca17ef: DHCPDISCOVER (type 1) received from 0.0.0.0 to 255.255.255.255 on interface enp0s8
+2026-11-24 21:20:54.375 INFO  [kea-dhcp4.leases/103257.140091188016832] DHCP4_LEASE_OFFER [hwtype=1 08:00:27:39:31:b3], cid=[01:08:00:27:39:31:b3], tid=0x86ca17ef: lease 192.168.100.20 will be offered
+2026-11-24 21:20:54.376 INFO  [kea-dhcp4.packets/103257.140091188016832] DHCP4_PACKET_SEND [hwtype=1 08:00:27:39:31:b3], cid=[01:08:00:27:39:31:b3], tid=0x86ca17ef: trying to send packet DHCPOFFER (type 2) from 192.168.100.10:67 to 192.168.100.20:68 on interface enp0s8
+2026-11-24 21:20:54.378 INFO  [kea-dhcp4.dhcp4/103257.140091179624128] DHCP4_QUERY_LABEL received query: [hwtype=1 08:00:27:39:31:b3], cid=[01:08:00:27:39:31:b3], tid=0x86ca17ef
+2026-11-24 21:20:54.379 INFO  [kea-dhcp4.packets/103257.140091179624128] DHCP4_PACKET_RECEIVED [hwtype=1 08:00:27:39:31:b3], cid=[01:08:00:27:39:31:b3], tid=0x86ca17ef: DHCPREQUEST (type 3) received from 0.0.0.0 to 255.255.255.255 on interface enp0s8
+2026-11-24 21:20:54.379 INFO  [kea-dhcp4.leases/103257.140091179624128] DHCP4_LEASE_ALLOC [hwtype=1 08:00:27:39:31:b3], cid=[01:08:00:27:39:31:b3], tid=0x86ca17ef: lease 192.168.100.20 has been allocated for 3600 seconds
+2026-11-24 21:20:54.379 INFO  [kea-dhcp4.packets/103257.140091179624128] DHCP4_PACKET_SEND [hwtype=1 08:00:27:39:31:b3], cid=[01:08:00:27:39:31:b3], tid=0x86ca17ef: trying to send packet DHCPACK (type 5) from 192.168.100.10:67 to 192.168.100.20:68 on interface enp0s8

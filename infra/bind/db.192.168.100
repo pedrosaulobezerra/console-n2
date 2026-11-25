@@ -1,0 +1,6 @@
+$TTL 300
+@   IN  SOA ns1.empresa.test. admin.empresa.test. (
+            2026112401 3600 900 604800 300 )
+@   IN  NS  ns1.empresa.test.
+10  IN  PTR ns1.empresa.test.
+20  IN  PTR ubuntu.empresa.test.
