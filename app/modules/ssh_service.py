@@ -1,3 +1,4 @@
+import re
 import subprocess
 
 def change_hostname_via_ssh(new_hostname, host="127.0.0.1", user="pedro"):
@@ -15,6 +16,13 @@ def change_hostname_via_ssh(new_hostname, host="127.0.0.1", user="pedro"):
         }
     
     target_name = str(new_hostname).strip()
+    if not re.fullmatch(r"[A-Za-z0-9]([A-Za-z0-9.-]{0,61}[A-Za-z0-9])?", target_name):
+        return {
+            "success": False,
+            "error": "Nome inválido: use letras, números, ponto e hífen (até 63 caracteres).",
+            "original": old_hostname,
+            "updated": old_hostname
+        }
 
     try:
         # Executa com NOPASSWD ativo no sudoers

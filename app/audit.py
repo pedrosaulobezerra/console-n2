@@ -15,7 +15,8 @@ from app.models import AuditEvent, agora
 audit_bp = Blueprint("audit", __name__)
 
 IGNORAR_EXATOS = {"/api/metrics"}  # polling frequente do painel
-GET_AUDITADOS = ("/api/audit", "/api/ftp/download", "/api/dns", "/api/dhcp", "/api/labs")
+GET_AUDITADOS = ("/api/audit", "/api/ftp/download", "/api/ftp/verify", "/api/mailbox/message",
+                 "/api/dns", "/api/dhcp", "/api/labs")
 LIMITE_FALHAS = 5
 JANELA = timedelta(minutes=10)
 SENSIVEL = re.compile(r"pass|senha|token|secret|key|chave", re.I)

@@ -15,7 +15,8 @@ from app.audit import init_audit, audit_bp
 
 app = Flask(__name__, template_folder='app/templates', static_folder='app/static')
 app.config['SECRET_KEY'] = os.environ['SECRET_KEY']
-app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:////opt/console-n2/console.db'
+app.config['SQLALCHEMY_DATABASE_URI'] = os.environ.get(
+    'DATABASE_URL', 'sqlite:////opt/console-n2/console.db')
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
 from app.db import db

@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""console-dns-apply <zona> <id-da-tarefa>
+Aplica uma zona DNS preparada pelo console. Roda como root via sudo.
+Valida, faz backup, aplica, confere o serial servido e reverte se falhar."""
+import json, os, re, shutil, subprocess, sys, time
+
+ZONAS = {
+    "empresa.test": "/etc/bind/zones/db.empresa.test",
+    "100.168.192.in-addr.arpa": "/etc/bind/zones/db.192.168.100",
+}
+STAGING = "/var/lib/console-n2/staging"
+BACKUPS = "/var/lib/console-n2/backups/dns"
+
+
+def sai(ok, **dados):
+    print(json.dumps({"ok": ok, **dados}, ensure_ascii=False))
+    sys.exit(0 if ok else 1)
+
+
+def run(args):
+    return subprocess.run(args, capture_output=True, text=True, timeout=20)
+
+
+def serial_carregado(zona, caminho):
+    r = run(["named-checkzone", zona, caminho])
+    m = re.search(r"loaded serial (\d+)", r.stdout)
+    return r, (m.group(1) if m else None)
+
+
+def serial_servido(zona):
+    for _ in range(6):
+        r = run(["dig", "@127.0.0.1", zona, "SOA", "+short", "+time=2", "+tries=1"])
+        partes = r.stdout.split()
+        if len(partes) >= 3:
+            return partes[2]
+        time.sleep(0.5)
+    return None
+
+
+if len(sys.argv) != 3:
+    sai(False, erro="uso: console-dns-apply <zona> <id>")
+zona, tarefa = sys.argv[1], sys.argv[2]
+if zona not in ZONAS or not re.fullmatch(r"[0-9]{1,12}", tarefa):
+    sai(False, erro="zona ou id invalidos")
+destino = ZONAS[zona]
+
+# Le o staging sem seguir links simbolicos (a pasta pertence ao usuario do console)
+try:
+    fd = os.open(os.path.join(STAGING, f"dns-{tarefa}.zone"), os.O_RDONLY | os.O_NOFOLLOW)
+    with os.fdopen(fd, "rb") as f:
+        dados = f.read(200_000)
+except OSError as e:
+    sai(False, etapa="leitura", erro=f"staging ilegivel: {e.strerror}")
+if re.search(rb"(?im)^\s*\$(INCLUDE|GENERATE)", dados):
+    sai(False, etapa="validacao", erro="diretiva nao permitida")
+
+tmp = os.path.join(BACKUPS, f".novo-{tarefa}.zone")
+with open(tmp, "wb") as f:
+    f.write(dados)
+
+chk, serial_novo = serial_carregado(zona, tmp)
+if chk.returncode != 0 or not serial_novo:
+    os.remove(tmp)
+    sai(False, etapa="validacao", erro="zona recusada", detalhe=chk.stdout.strip()[-400:])
+_, serial_atual = serial_carregado(zona, destino)
+if serial_atual and int(serial_novo) <= int(serial_atual):
+    os.remove(tmp)
+    sai(False, etapa="validacao", erro="o serial precisa aumentar", atual=serial_atual, novo=serial_novo)
+
+backup = os.path.join(BACKUPS, f"{zona}.{time.strftime('%Y%m%d-%H%M%S')}.bak")
+shutil.copy2(destino, backup)
+
+
+def instala(caminho):
+    shutil.copyfile(caminho, destino)
+    shutil.chown(destino, "root", "bind")
+    os.chmod(destino, 0o640)
+
+
+instala(tmp)
+os.remove(tmp)
+rec = run(["rndc", "reload", zona])
+servido = serial_servido(zona)
+if rec.returncode != 0 or servido != serial_novo:
+    instala(backup)
+    run(["rndc", "reload", zona])
+    sai(False, etapa="verificacao", erro="reload falhou ou serial nao confere",
+        revertido=True, esperado=serial_novo, servido=servido)
+sai(True, zona=zona, serial=serial_novo, backup=os.path.basename(backup))
