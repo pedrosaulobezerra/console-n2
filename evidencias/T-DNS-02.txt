@@ -1,0 +1,14 @@
+# T-DNS-02 - executor de DNS
+data: 2026-11-30T09:51:15-03:00 | versao: 6602412 | servidor: Debian 192.168.100.10
+serial inicial: 2026112410
+
+{"ok": true, "zona": "empresa.test", "serial": "2026112411", "backup": "empresa.test.20261130-095116.bak"}
+PASS  T-DNS-02a registro novo servido pelo BIND
+{"ok": false, "etapa": "validacao", "erro": "zona recusada", "detalhe": "dns_rdata_fromtext: /var/lib/console-n2/backups/dns/.novo-1796043076.zone:12: near '999.1.1.1': bad dotted quad\nzone empresa.test/IN: loading from master file /var/lib/console-n2/backups/dns/.novo-1796043076.zone failed: bad dotted quad\nzone empresa.test/IN: not loaded due to errors."}
+PASS  T-DNS-02b entrada invalida recusada, zona intacta
+{"ok": false, "etapa": "validacao", "erro": "o serial precisa aumentar", "atual": "2026112411", "novo": "2026112411"}
+PASS  T-DNS-02c serial sem aumento recusado
+{"ok": true, "zona": "empresa.test", "serial": "2026112413", "backup": "empresa.test.20261130-095116.bak"}
+PASS  T-DNS-02d versao anterior restaurada (NXDOMAIN)
+
+RESULTADO: todos os testes passaram

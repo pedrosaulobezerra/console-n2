@@ -1,0 +1,11 @@
+# T-DHCP-01/02 - cliente
+2026-11-25T00:26:46+00:00
+enp0s3           UP             192.168.100.20/24 fe80::a00:27ff:fe39:31b3/64 
+Link 2 (enp0s3)
+    Current Scopes: DNS
+         Protocols: +DefaultRoute -LLMNR -mDNS -DNSOverTLS DNSSEC=no/unsupported
+Current DNS Server: 192.168.100.10
+       DNS Servers: 192.168.100.10
+        DNS Domain: empresa.test
+     Default Route: yes
+192.168.100.10  site.empresa.test

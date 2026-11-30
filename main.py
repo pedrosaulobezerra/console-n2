@@ -10,15 +10,19 @@ from app.modules.metrics import get_system_metrics, check_services, get_system_l
 from app.modules.ftp_service import upload_via_ftp
 from app.modules.email_service import send_and_store_email
 from app.modules.ssh_service import execute_ssh_hostname_change
+from app.models import AuditEvent, Task  # noqa: F401 (cria as tabelas)
+from app.audit import init_audit, audit_bp
 
 app = Flask(__name__, template_folder='app/templates', static_folder='app/static')
 app.config['SECRET_KEY'] = os.environ['SECRET_KEY']
 app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:////opt/console-n2/console.db'
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
-db = SQLAlchemy(app)
+from app.db import db
+db.init_app(app)
 login_manager = LoginManager(app)
 login_manager.login_view = 'login'
+init_audit(app)
 
 class User(UserMixin, db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -127,6 +131,7 @@ from app.mail_routes import mail_bp
 app.register_blueprint(mail_bp)
 from app.ftp_routes import ftp_bp
 app.register_blueprint(ftp_bp)
+app.register_blueprint(audit_bp)
 if __name__ == '__main__':
     init_db()
     app.run(host='0.0.0.0', port=5000, debug=False)
