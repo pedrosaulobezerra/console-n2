@@ -1,0 +1,44 @@
+# T-DNS-API - 2026-11-30T21:14:58-03:00 - versao 8a0a735
+GET /api/dns/status -> 200 {"coletado_em":"2026-12-01T00:14:58.309038Z","origem":"systemctl is-active + conex\u00e3o TCP + dig @127.0.0.1 (coleta local no servidor)","servico":{"estado":"ativo","tcp_53":{"127.0.0.1":true,"192.168.100.10":true},"unidade":"named"},"unidade_do_serial":"inteiro AAAAMMDDnn","zonas":[{"atualizada_em":"2026-12-01T00:09:26.603251Z","registros":6,"serial_servido":2026113004,"versao":6,"zona":"empresa.test"},{"atualizada_em":"2026-12-01T00:09:24.768529Z","registros":2,"serial_servido":2026112401,"versao":1,"zona":"100.168.192.in-addr.arpa"}]}
+
+PASS  status do named (ativo) com serial por zona
+POST /api/dns/records -> 201 {"estado":"concluida","mensagem":"Zona aplicada e confirmada pelo servidor DNS.","serial":2026113005,"tarefa":6}
+
+PASS  a) registro criado pelo painel e servido pelo BIND
+POST /api/dns/records -> 409 {"error":"Registro duplicado."}
+
+PASS  b) duplicidade recusada
+POST /api/dns/records -> 422 {"error":"Endere\u00e7o IPv4 inv\u00e1lido."}
+
+PASS  c) IPv4 invalido recusado antes de criar tarefa
+POST /api/dns/records -> 409 {"error":"Um nome com CNAME n\u00e3o pode ter outros registros."}
+
+PASS  d) CNAME no mesmo nome recusado
+GET /api/dns/records?zona=empresa.test -> 200 {"itens":[{"atualizado_em":"2026-12-01T00:14:58.585331Z","id":15,"nome":"api-teste","prioridade":null,"protegido":false,"tipo":"A","ttl":300,"valor":"192.168.100.55","zona":"empresa.test"},{"atualizado_em":"2026-12-01T00:09:26.239230Z","id":13,"nome":"console","prioridade":null,"protegido":false,"tipo":"A","ttl":300,"valor":"192.168.100.10","zona":"empresa.test"},{"atualizado_em":"2026-12-01T00:09:26.239229Z","id":12,"nome":"mail","prioridade":null,"protegido":false,"tipo":"A","ttl":300,"valor":"192.168.100.10","zona":"empresa.test"},{"atualizado_em":"2026-12-01T00:09:26.239228Z","id":10,"nome":"ns1","prioridade":null,"protegido":true,"tipo":"A","ttl":300,"valor":"192.168.100.10","zona":"empresa.test"},{"atualizado_em":"2026-12-01T00:09:26.239229Z","id":11,"nome":"site","prioridade":null,"protegido":false,"tipo":"A","ttl":300,"valor":"192.168.100.10","zona":"empresa.test"},{"atualizado_em":"2026-12-01T00:09:26.239231Z","id":14,"nome":"ubuntu","prioridade":null,"protegido":false,"tipo":"A","ttl":300,"valor":"192.168.100.20","zona":"empresa.test"},{"atualizado_em":"2026-12-01T00:09:26.239227Z","id":9,"nome":"@","prioridade":10,"protegido":false,"tipo":"MX","ttl":300,"valor":"mail.empresa.test.","zona":"empresa.test"}],"zona":"empresa.test"}
+
+PUT /api/dns/records/15 -> 200 {"estado":"concluida","mensagem":"Zona aplicada e confirmada pelo servidor DNS.","serial":2026113006,"tarefa":7}
+
+PASS  e) registro alterado e servido
+POST /api/dns/records -> 403 {"error":"Acesso negado: o seu perfil (Leitor) n\u00e3o tem permiss\u00e3o para esta a\u00e7\u00e3o."}
+
+PASS  f) leitor nao altera DNS (403)
+DELETE /api/dns/records/10 -> 403 {"error":"Registro protegido: \u00e9 o destino do NS da zona."}
+
+PASS  g) registro protegido (ns1) nao removivel
+DELETE /api/dns/records/15 -> 200 {"estado":"concluida","mensagem":"Zona aplicada e confirmada pelo servidor DNS.","serial":2026113007,"tarefa":8}
+
+PASS  h) registro removido
+GET /api/dns/versions?zona=empresa.test -> 200 {"itens":[{"criado_em":"2026-12-01T00:14:59.285100Z","criado_por":"admin","nota":"remover A api-teste","serial":2026113007,"tarefa":8,"versao":9},{"criado_em":"2026-12-01T00:14:58.976876Z","criado_por":"admin","nota":"alterar A api-teste","serial":2026113006,"tarefa":7,"versao":8},{"criado_em":"2026-12-01T00:14:58.584806Z","criado_por":"admin","nota":"criar A api-teste","serial":2026113005,"tarefa":6,"versao":7},{"criado_em":"2026-12-01T00:09:26.603251Z","criado_por":"admin","nota":"remover A api-teste","serial":2026113004,"tarefa":5,"versao":6},{"criado_em":"2026-12-01T00:09:26.239025Z","criado_por":"admin","nota":"restaura\u00e7\u00e3o da vers\u00e3o 2","serial":2026113003,"tarefa":4,"versao":5},{"criado_em":"2026-12-01T00:09:25.963753Z","criado_por":"admin","nota":"remover A api-teste","serial":2026113002,"tarefa":3,"versao":4},{"criado_em":"2026-12-01T00:09:25.671873Z","criado_por":"admin","nota":"alterar A api-teste","serial":2026113001,"tarefa":2,"versao":3},{"criado_em":"2026-12-01T00:09:25.304461Z","criado_por":"admin","nota":"criar A api-teste","serial":2026113000,"tarefa":1,"versao":2},{"criado_em":"2026-12-01T00:09:24.745765Z","criado_por":"sistema","nota":"importa\u00e7\u00e3o inicial do estado em produ\u00e7\u00e3o","serial":2026112413,"tarefa":null,"versao":1}],"zona":"empresa.test"}
+
+POST /api/dns/restore -> 200 {"estado":"concluida","mensagem":"Zona aplicada e confirmada pelo servidor DNS.","serial":2026113008,"tarefa":9}
+
+PASS  i) versao 7 restaurada
+GET /api/dns/query?nome=inexistente.empresa.test&tipo=A -> 200 {"consultado_em":"2026-12-01T00:14:59.639266Z","nome":"inexistente.empresa.test","respostas":[],"servidor":"127.0.0.1","status":"NXDOMAIN","tipo":"A"}
+
+PASS  j) nome inexistente devolve NXDOMAIN
+GET /api/dns/records?zona=empresa.test -> 200 {"itens":[{"atualizado_em":"2026-12-01T00:14:59.584074Z","id":15,"nome":"api-teste","prioridade":null,"protegido":false,"tipo":"A","ttl":300,"valor":"192.168.100.55","zona":"empresa.test"},{"atualizado_em":"2026-12-01T00:14:59.584072Z","id":13,"nome":"console","prioridade":null,"protegido":false,"tipo":"A","ttl":300,"valor":"192.168.100.10","zona":"empresa.test"},{"atualizado_em":"2026-12-01T00:14:59.584072Z","id":12,"nome":"mail","prioridade":null,"protegido":false,"tipo":"A","ttl":300,"valor":"192.168.100.10","zona":"empresa.test"},{"atualizado_em":"2026-12-01T00:14:59.584070Z","id":10,"nome":"ns1","prioridade":null,"protegido":true,"tipo":"A","ttl":300,"valor":"192.168.100.10","zona":"empresa.test"},{"atualizado_em":"2026-12-01T00:14:59.584071Z","id":11,"nome":"site","prioridade":null,"protegido":false,"tipo":"A","ttl":300,"valor":"192.168.100.10","zona":"empresa.test"},{"atualizado_em":"2026-12-01T00:14:59.584073Z","id":14,"nome":"ubuntu","prioridade":null,"protegido":false,"tipo":"A","ttl":300,"valor":"192.168.100.20","zona":"empresa.test"},{"atualizado_em":"2026-12-01T00:14:59.584069Z","id":9,"nome":"@","prioridade":10,"protegido":false,"tipo":"MX","ttl":300,"valor":"mail.empresa.test.","zona":"empresa.test"}],"zona":"empresa.test"}
+
+DELETE /api/dns/records/15 -> 200 {"estado":"concluida","mensagem":"Zona aplicada e confirmada pelo servidor DNS.","serial":2026113009,"tarefa":10}
+
+
+RESULTADO: todos os testes passaram

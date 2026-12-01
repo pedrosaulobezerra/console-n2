@@ -57,3 +57,39 @@ class Task(db.Model):
     created_at = db.Column(db.DateTime, nullable=False, default=agora)
     started_at = db.Column(db.DateTime)
     finished_at = db.Column(db.DateTime)
+
+
+# ---- DNS gerenciado pelo console ----
+from sqlalchemy import UniqueConstraint  # noqa: E402
+
+
+class DnsRecord(db.Model):
+    __tablename__ = "dns_record"
+    __table_args__ = (UniqueConstraint("zone", "name", "rtype", "value", name="uq_dns_registro"),)
+    id = db.Column(db.Integer, primary_key=True)
+    zone = db.Column(db.String(80), nullable=False, index=True)
+    name = db.Column(db.String(63), nullable=False)  # '@', rotulo ou ultimo octeto (zona reversa)
+    rtype = db.Column(db.String(8), nullable=False)
+    value = db.Column(db.String(255), nullable=False)
+    ttl = db.Column(db.Integer, nullable=False, default=300)
+    priority = db.Column(db.Integer)  # so MX
+    created_by = db.Column(db.String(50))
+    created_at = db.Column(db.DateTime, nullable=False, default=agora)
+    updated_at = db.Column(db.DateTime, nullable=False, default=agora, onupdate=agora)
+
+
+class ConfigVersion(db.Model):
+    """Versao aplicada de uma configuracao (aqui, uma zona), com o estado completo para restaurar."""
+    __tablename__ = "config_version"
+    __table_args__ = (UniqueConstraint("service", "scope", "version", name="uq_config_versao"),)
+    id = db.Column(db.Integer, primary_key=True)
+    service = db.Column(db.String(20), nullable=False)
+    scope = db.Column(db.String(80), nullable=False)
+    version = db.Column(db.Integer, nullable=False)
+    serial = db.Column(db.Integer)
+    content = db.Column(db.Text)  # texto da zona aplicada
+    snapshot = db.Column(db.Text)  # JSON dos registros
+    created_by = db.Column(db.String(50))
+    created_at = db.Column(db.DateTime, nullable=False, default=agora)
+    task_id = db.Column(db.Integer)
+    note = db.Column(db.String(200))
