@@ -4,6 +4,7 @@ from flask_sqlalchemy import SQLAlchemy
 from flask_login import LoginManager, UserMixin, login_user, logout_user, login_required, current_user
 from werkzeug.security import generate_password_hash, check_password_hash
 import functools
+import tempfile
 import os
 
 from app.modules.metrics import get_system_metrics, check_services, get_system_logs
@@ -96,13 +97,10 @@ def api_ftp():
     filename = secure_filename(file.filename or '')
     if not filename:
         return jsonify({'error': 'Nome de arquivo inválido'}), 400
-    save_path = os.path.join('/tmp', filename)
-    file.save(save_path)
-    try:
+    with tempfile.TemporaryDirectory(prefix='upload-') as pasta:
+        save_path = os.path.join(pasta, filename)
+        file.save(save_path)
         res = upload_via_ftp(save_path, filename)
-    finally:
-        if os.path.exists(save_path):
-            os.remove(save_path)
     return jsonify(res), (200 if res.get('success') else 502)
 
 @app.route('/api/email/send', methods=['POST'])

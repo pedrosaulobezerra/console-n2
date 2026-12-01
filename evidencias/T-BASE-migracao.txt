@@ -1,8 +1,13 @@
-# T-BASE (regressao apos migracao para consolesvc) - 2026-11-30T10:52:03-03:00 - versao ea835df
-metricas: 4.6 servicos: ['Ativo', 'Ativo', 'Ativo', 'Ativo', 'Ativo'] logs: 30
-Expecting value: line 1 column 1 (char 0)
-{"message":"Hostname alterado de servidor-debian para servidor-debian","new_hostname":"servidor-debian","old_hostname":"servidor-debian","original":"servidor-debian","success":true,"updated":"servidor-debian"}
-
-{"error":"Nome inv\u00e1lido: use letras, n\u00fameros, ponto e h\u00edfen (at\u00e9 63 caracteres).","original":"servidor-debian","success":false,"updated":"servidor-debian"}
-
-ls: não foi possível acessar '/srv/portal/arquivos/migracao.txt': Arquivo ou diretório inexistente
+# T-BASE (regressao apos migracao para consolesvc) - 2026-11-30T21:04:31-03:00 - versao 1528da9
+metricas: 4.6 servicos: ['Ativo', 'Ativo', 'Ativo', 'Ativo', 'Ativo'] logs: 10
+{
+    "hash_upload": "4ff7b361bc24889f44b6ad43433bea6b1fa4d407a0bfb1ec2292b5670fdbd36b",
+    "http_hash": "4ff7b361bc24889f44b6ad43433bea6b1fa4d407a0bfb1ec2292b5670fdbd36b",
+    "integrity_ok": true,
+    "integrity_verified": true,
+    "status": "success",
+    "success": true,
+    "upload_hash": "4ff7b361bc24889f44b6ad43433bea6b1fa4d407a0bfb1ec2292b5670fdbd36b",
+    "uploaded_hash": "4ff7b361bc24889f44b6ad43433bea6b1fa4d407a0bfb1ec2292b5670fdbd36b"
+}
+-rw-r--r-- 1 ftpuser ftpuser 15 nov 30 21:04 /srv/portal/arquivos/migracao.txt
