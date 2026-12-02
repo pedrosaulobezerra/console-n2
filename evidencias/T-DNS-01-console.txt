@@ -1,0 +1,4 @@
+# T-DNS-01b (remocao pelo console) - 2026-12-02T21:34:35+00:00
+;; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: 1809
+;; flags: qr aa rd ra; QUERY: 1, ANSWER: 0, AUTHORITY: 1, ADDITIONAL: 1
+getent: sem resposta (esperado)

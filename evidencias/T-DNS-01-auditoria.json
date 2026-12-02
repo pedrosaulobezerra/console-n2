@@ -1,0 +1,155 @@
+{
+    "itens": [
+        {
+            "acao": "login",
+            "correlacao": "b1ad64c7-ac3a-41f7-8284-738e87c68a4e",
+            "detalhe": {
+                "duracao_ms": 76,
+                "http": 302,
+                "metodo": "POST",
+                "rota": "/login"
+            },
+            "http": 302,
+            "id": 94,
+            "origem": "127.0.0.1",
+            "perfil": "Admin",
+            "recurso": "/login",
+            "resultado": "sucesso",
+            "ts": "2026-12-02T21:38:26.797215Z",
+            "usuario": "admin"
+        },
+        {
+            "acao": "dns.api_tarefas",
+            "correlacao": "843878c6-c591-4764-81b5-a5d7c72553b8",
+            "detalhe": {
+                "duracao_ms": 2,
+                "http": 200,
+                "metodo": "GET",
+                "rota": "/api/dns/tasks"
+            },
+            "http": 200,
+            "id": 93,
+            "origem": "192.168.100.20",
+            "perfil": "Admin",
+            "recurso": "/api/dns/tasks",
+            "resultado": "sucesso",
+            "ts": "2026-12-02T21:25:54.398925Z",
+            "usuario": "admin"
+        },
+        {
+            "acao": "dns.api_listar",
+            "correlacao": "ac774680-5ace-4bb0-ae73-7f1215a6f943",
+            "detalhe": {
+                "duracao_ms": 14,
+                "http": 200,
+                "metodo": "GET",
+                "rota": "/api/dns/records"
+            },
+            "http": 200,
+            "id": 92,
+            "origem": "192.168.100.20",
+            "perfil": "Admin",
+            "recurso": "/api/dns/records",
+            "resultado": "sucesso",
+            "ts": "2026-12-02T21:25:54.408535Z",
+            "usuario": "admin"
+        },
+        {
+            "acao": "dns.api_versoes",
+            "correlacao": "0bd1a7a7-4467-4eb8-bef8-b1486c1ac83a",
+            "detalhe": {
+                "duracao_ms": 3,
+                "http": 200,
+                "metodo": "GET",
+                "rota": "/api/dns/versions"
+            },
+            "http": 200,
+            "id": 91,
+            "origem": "192.168.100.20",
+            "perfil": "Admin",
+            "recurso": "/api/dns/versions",
+            "resultado": "sucesso",
+            "ts": "2026-12-02T21:25:54.398033Z",
+            "usuario": "admin"
+        },
+        {
+            "acao": "dns.api_remover",
+            "correlacao": "a33d1500-1220-40eb-807d-2127641ad222",
+            "detalhe": {
+                "duracao_ms": 248,
+                "estado": "concluida",
+                "http": 200,
+                "metodo": "DELETE",
+                "nota": "remover A lab01",
+                "rota": "/api/dns/records/15",
+                "serial": 2026120201,
+                "tarefa": 12
+            },
+            "http": 200,
+            "id": 90,
+            "origem": "192.168.100.20",
+            "perfil": "Admin",
+            "recurso": "dns:empresa.test",
+            "resultado": "sucesso",
+            "ts": "2026-12-02T21:25:54.376893Z",
+            "usuario": "admin"
+        },
+        {
+            "acao": "dns.api_versoes",
+            "correlacao": "65d812a6-155e-4194-951a-cf143e0ed1bb",
+            "detalhe": {
+                "duracao_ms": 19,
+                "http": 200,
+                "metodo": "GET",
+                "rota": "/api/dns/versions"
+            },
+            "http": 200,
+            "id": 89,
+            "origem": "192.168.100.20",
+            "perfil": "Admin",
+            "recurso": "/api/dns/versions",
+            "resultado": "sucesso",
+            "ts": "2026-12-02T21:25:31.499812Z",
+            "usuario": "admin"
+        },
+        {
+            "acao": "dns.api_tarefas",
+            "correlacao": "43071ce3-95c2-4598-b6d2-0052201847c9",
+            "detalhe": {
+                "duracao_ms": 9,
+                "http": 200,
+                "metodo": "GET",
+                "rota": "/api/dns/tasks"
+            },
+            "http": 200,
+            "id": 88,
+            "origem": "192.168.100.20",
+            "perfil": "Admin",
+            "recurso": "/api/dns/tasks",
+            "resultado": "sucesso",
+            "ts": "2026-12-02T21:25:31.494656Z",
+            "usuario": "admin"
+        },
+        {
+            "acao": "dns.api_listar",
+            "correlacao": "4921436f-0027-42b2-a4d7-cfbe032ce79b",
+            "detalhe": {
+                "duracao_ms": 1,
+                "http": 200,
+                "metodo": "GET",
+                "rota": "/api/dns/records"
+            },
+            "http": 200,
+            "id": 87,
+            "origem": "192.168.100.20",
+            "perfil": "Admin",
+            "recurso": "/api/dns/records",
+            "resultado": "sucesso",
+            "ts": "2026-12-02T21:25:31.478659Z",
+            "usuario": "admin"
+        }
+    ],
+    "pagina": 1,
+    "por_pagina": 8,
+    "total": 94
+}
