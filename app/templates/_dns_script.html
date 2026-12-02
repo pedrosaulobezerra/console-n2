@@ -1,0 +1,277 @@
+<script>
+(function () {
+    const PAPEL = {{ user.role|tojson }};
+    const PODE_ALTERAR = PAPEL === 'Admin' || PAPEL === 'Operador';
+    const PODE_RESTAURAR = PAPEL === 'Admin';
+    const SERVIDOR = 'Debian (192.168.100.10)';
+    const TIPOS = { 'empresa.test': ['A', 'CNAME', 'MX', 'TXT'], '100.168.192.in-addr.arpa': ['PTR'] };
+    const SERVICO = {
+        ativo: ['Ativo', 'bg-success'], inativo: ['Inativo', 'bg-secondary'],
+        falha: ['Falha', 'bg-danger'], desconhecido: ['Desconhecido', 'bg-warning text-dark']
+    };
+    const TAREFA = {
+        solicitada: ['Solicitada', 'bg-info text-dark'], em_execucao: ['Em execução', 'bg-primary'],
+        concluida: ['Concluída', 'bg-success'], falha: ['Falha', 'bg-danger'],
+        desconhecido: ['Resultado desconhecido', 'bg-warning text-dark']
+    };
+    const $ = (id) => document.getElementById(id);
+    const secao = $('sec-dns');
+    if (!secao) { return; }
+    let zona = 'empresa.test';
+    let editando = null;
+    let falhas = 0;
+    let timer = null;
+
+    function el(tag, props, ...filhos) {
+        const e = document.createElement(tag);
+        Object.entries(props || {}).forEach(([k, v]) => {
+            if (k === 'className') { e.className = v; } else { e.setAttribute(k, v); }
+        });
+        filhos.forEach((f) => e.append(f));
+        return e;
+    }
+    const celula = (t) => el('td', {}, t == null ? '' : String(t));
+    const vazio = (t, n) => el('tr', {}, el('td', { colspan: n, className: 'text-muted' }, t));
+    const quando = (iso) => new Date(iso).toLocaleString('pt-BR');
+    const chave = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+    function selo(mapa, k) {
+        const par = mapa[k] || mapa.desconhecido;
+        return el('span', { className: 'badge ' + par[1] }, par[0]);
+    }
+
+    function mensagem(tipo, rotulo, texto) {
+        const classes = { sucesso: 'alert-success', erro: 'alert-danger', info: 'alert-info', aviso: 'alert-warning' };
+        $('dnsAviso').replaceChildren(
+            el('div', { className: 'alert ' + classes[tipo] + ' mb-3', role: 'status' }, el('strong', {}, rotulo + ': '), texto));
+    }
+
+    async function api(metodo, caminho, corpo, idem) {
+        const opts = { method: metodo, headers: {} };
+        if (corpo !== undefined) {
+            opts.headers['Content-Type'] = 'application/json';
+            opts.body = JSON.stringify(corpo);
+        }
+        if (idem) { opts.headers['Idempotency-Key'] = idem; }
+        const r = await fetch(caminho, opts);
+        if (r.redirected || r.status === 401) {  // sessao expirada: volta ao login sem repetir a acao
+            window.location.href = '/login';
+            throw new Error('sessao');
+        }
+        let dados = {};
+        try { dados = await r.json(); } catch (e) { dados = { error: 'Resposta inesperada do servidor (HTTP ' + r.status + ').' }; }
+        return { status: r.status, corpo: dados };
+    }
+
+    // ---------- estado do servico (polling a cada 5 s com a aba aberta) ----------
+    async function carregarStatus() {
+        try {
+            const { status, corpo } = await api('GET', '/api/dns/status');
+            if (status !== 200) { throw new Error('http'); }
+            falhas = 0;
+            $('dnsDesatualizado').classList.add('d-none');
+            const par = SERVICO[corpo.servico.estado] || SERVICO.desconhecido;
+            $('dnsEstado').textContent = 'named: ' + par[0];
+            $('dnsEstado').className = 'badge ' + par[1];
+            const p = corpo.servico.tcp_53;
+            $('dnsPortas').textContent = 'Porta TCP 53 — 127.0.0.1: ' + (p['127.0.0.1'] ? 'aberta' : 'fechada')
+                + ' · 192.168.100.10: ' + (p['192.168.100.10'] ? 'aberta' : 'fechada');
+            $('dnsZonas').textContent = corpo.zonas.map((z) => z.zona + ' — serial ' + z.serial_servido
+                + ' (versão ' + z.versao + ', ' + z.registros + ' registros)').join(' | ');
+            $('dnsColeta').textContent = 'Coletado às ' + new Date(corpo.coletado_em).toLocaleTimeString('pt-BR')
+                + '. Origem: ' + corpo.origem + '. Serial no formato ' + corpo.unidade_do_serial + '.';
+        } catch (e) {
+            if (e.message === 'sessao') { return; }
+            falhas += 1;
+            if (falhas >= 3) { $('dnsDesatualizado').classList.remove('d-none'); }
+        }
+    }
+
+    // ---------- registros ----------
+    function montarTipos() {
+        $('dnsTipo').replaceChildren(...TIPOS[zona].map((t) => el('option', { value: t }, t)));
+        ajustarPrioridade();
+    }
+    function ajustarPrioridade() { $('dnsPrioBox').classList.toggle('d-none', $('dnsTipo').value !== 'MX'); }
+    function limparForm() {
+        editando = null;
+        $('dnsForm').reset();
+        $('dnsTtl').value = 300;
+        $('dnsPrio').value = 10;
+        $('dnsSalvar').textContent = 'Criar registro';
+        $('dnsCancelar').classList.add('d-none');
+        montarTipos();
+    }
+    function iniciarEdicao(r) {
+        editando = r;
+        $('dnsNome').value = r.nome;
+        $('dnsTipo').value = r.tipo;
+        $('dnsValor').value = r.valor;
+        $('dnsTtl').value = r.ttl;
+        $('dnsPrio').value = r.prioridade == null ? 10 : r.prioridade;
+        $('dnsSalvar').textContent = 'Salvar alteração';
+        $('dnsCancelar').classList.remove('d-none');
+        ajustarPrioridade();
+        $('dnsNome').focus();
+    }
+
+    async function carregarRegistros() {
+        const tbody = $('dnsTabela');
+        tbody.replaceChildren(vazio('Carregando…', 6));
+        try {
+            const { status, corpo } = await api('GET', '/api/dns/records?zona=' + encodeURIComponent(zona));
+            if (status !== 200) { tbody.replaceChildren(vazio(corpo.error || 'Indisponível.', 6)); return; }
+            if (!corpo.itens.length) { tbody.replaceChildren(vazio('Nenhum registro nesta zona.', 6)); return; }
+            tbody.replaceChildren(...corpo.itens.map((r) => {
+                const acoes = el('td', {});
+                if (r.protegido) {
+                    acoes.append(el('span', { className: 'badge bg-secondary' }, 'Protegido'));
+                } else if (PODE_ALTERAR) {
+                    const ed = el('button', { type: 'button', className: 'btn btn-outline-primary btn-sm me-1' }, 'Editar');
+                    const rm = el('button', { type: 'button', className: 'btn btn-outline-danger btn-sm' }, 'Remover');
+                    ed.addEventListener('click', () => iniciarEdicao(r));
+                    rm.addEventListener('click', () => pedirConfirmacao(
+                        'Remover registro ' + r.tipo + ' ' + r.nome + ' (' + r.valor + ')',
+                        'o nome deixa de ser resolvido; a remoção gera uma nova versão e pode ser desfeita por restauração (Administrador).',
+                        () => api('DELETE', '/api/dns/records/' + r.id, undefined, chave())));
+                    acoes.append(ed, rm);
+                }
+                return el('tr', {}, celula(r.nome), celula(r.tipo), celula(r.valor), celula(r.ttl), celula(r.prioridade), acoes);
+            }));
+        } catch (e) {
+            if (e.message !== 'sessao') { tbody.replaceChildren(vazio('Indisponível: não foi possível carregar os registros.', 6)); }
+        }
+    }
+
+    // ---------- versoes e tarefas ----------
+    async function carregarVersoes() {
+        const tbody = $('dnsVersoes');
+        tbody.replaceChildren(vazio('Carregando…', 6));
+        try {
+            const { status, corpo } = await api('GET', '/api/dns/versions?zona=' + encodeURIComponent(zona));
+            if (status !== 200) { tbody.replaceChildren(vazio(corpo.error || 'Indisponível.', 6)); return; }
+            if (!corpo.itens.length) { tbody.replaceChildren(vazio('Sem versões.', 6)); return; }
+            tbody.replaceChildren(...corpo.itens.map((v, i) => {
+                const acoes = el('td', {});
+                if (i === 0) {
+                    acoes.append(el('span', { className: 'badge bg-success' }, 'Atual'));
+                } else if (PODE_RESTAURAR) {
+                    const bt = el('button', { type: 'button', className: 'btn btn-outline-warning btn-sm' }, 'Restaurar');
+                    bt.addEventListener('click', () => pedirConfirmacao(
+                        'Restaurar a versão ' + v.versao + ' da zona ' + zona,
+                        'os registros da zona voltam ao estado dessa versão; os atuais são substituídos, mas ficam no histórico.',
+                        () => api('POST', '/api/dns/restore', { zona: zona, versao: v.versao }, chave())));
+                    acoes.append(bt);
+                }
+                return el('tr', {}, celula(v.versao), celula(v.serial), celula(quando(v.criado_em)),
+                    celula(v.criado_por), celula(v.nota), acoes);
+            }));
+        } catch (e) {
+            if (e.message !== 'sessao') { tbody.replaceChildren(vazio('Indisponível.', 6)); }
+        }
+    }
+
+    async function carregarTarefas() {
+        if (!PODE_ALTERAR) { $('dnsTarefasCard').classList.add('d-none'); return; }
+        const tbody = $('dnsTarefas');
+        tbody.replaceChildren(vazio('Carregando…', 6));
+        try {
+            const { status, corpo } = await api('GET', '/api/dns/tasks');
+            if (status !== 200) { tbody.replaceChildren(vazio(corpo.error || 'Indisponível.', 6)); return; }
+            if (!corpo.itens.length) { tbody.replaceChildren(vazio('Nenhuma tarefa ainda.', 6)); return; }
+            tbody.replaceChildren(...corpo.itens.map((t) => el('tr', {},
+                celula('#' + t.id), el('td', {}, selo(TAREFA, t.estado)), celula(t.recurso), celula(t.solicitante),
+                celula(quando(t.criada_em)), celula(t.mensagem || '') )));
+        } catch (e) {
+            if (e.message !== 'sessao') { tbody.replaceChildren(vazio('Indisponível.', 6)); }
+        }
+    }
+
+    function recarregar() { carregarStatus(); carregarRegistros(); carregarVersoes(); carregarTarefas(); }
+
+    // ---------- confirmacao e execucao ----------
+    function pedirConfirmacao(titulo, consequencia, acao) {
+        const ok = el('button', { type: 'button', className: 'btn btn-warning btn-sm me-2' }, 'Confirmar');
+        const cancelar = el('button', { type: 'button', className: 'btn btn-outline-secondary btn-sm' }, 'Cancelar');
+        ok.addEventListener('click', () => executar(titulo, acao));
+        cancelar.addEventListener('click', () => $('dnsAviso').replaceChildren());
+        $('dnsAviso').replaceChildren(el('div', { className: 'alert alert-warning mb-3', role: 'alertdialog', 'aria-label': 'Confirmação da ação' },
+            el('div', {}, el('strong', {}, 'Confirmar: '), titulo),
+            el('div', {}, 'Servidor: ' + SERVIDOR + ' · Serviço: named (DNS) · Zona: ' + zona),
+            el('div', { className: 'mb-2' }, 'Consequência: ' + consequencia),
+            ok, cancelar));
+        ok.focus();
+    }
+
+    async function executar(titulo, acao) {
+        mensagem('info', 'Ação pendente', titulo + ' — aguardando a confirmação do servidor DNS…');
+        let r;
+        try {
+            r = await acao();
+        } catch (e) {
+            if (e.message !== 'sessao') { mensagem('erro', 'Falha', 'Não foi possível contatar o console.'); }
+            return;
+        }
+        const c = r.corpo || {};
+        if (c.estado === 'concluida') {
+            mensagem('sucesso', 'Concluída', titulo + ' — ' + c.mensagem + ' (tarefa #' + c.tarefa + ', serial ' + c.serial + ').');
+            limparForm();
+        } else if (c.estado === 'desconhecido') {
+            mensagem('aviso', 'Resultado desconhecido', (c.mensagem || '') + ' (tarefa #' + c.tarefa + ')');
+        } else if (c.estado === 'falha') {
+            mensagem('erro', 'Falha', (c.mensagem || 'A operação falhou.') + ' (tarefa #' + c.tarefa + ')');
+        } else {
+            mensagem('erro', r.status === 403 ? 'Não autorizado' : 'Recusada', c.error || 'A operação foi recusada.');
+        }
+        recarregar();
+    }
+
+    // ---------- eventos ----------
+    $('dnsForm').addEventListener('submit', (ev) => {
+        ev.preventDefault();
+        if (!PODE_ALTERAR) { return; }
+        const corpo = {
+            zona: zona, nome: $('dnsNome').value.trim(), tipo: $('dnsTipo').value,
+            valor: $('dnsValor').value.trim(), ttl: Number($('dnsTtl').value) || 300
+        };
+        if (corpo.tipo === 'MX') { corpo.prioridade = Number($('dnsPrio').value); }
+        const alterando = editando !== null;
+        const titulo = (alterando ? 'Alterar' : 'Criar') + ' registro ' + corpo.tipo + ' ' + corpo.nome + ' → ' + corpo.valor;
+        pedirConfirmacao(titulo,
+            'a zona será regenerada com serial maior e recarregada; as consultas passam a refletir a mudança.',
+            () => alterando
+                ? api('PUT', '/api/dns/records/' + editando.id, corpo, chave())
+                : api('POST', '/api/dns/records', corpo, chave()));
+    });
+    $('dnsZona').addEventListener('change', (e) => { zona = e.target.value; limparForm(); carregarRegistros(); carregarVersoes(); });
+    $('dnsTipo').addEventListener('change', ajustarPrioridade);
+    $('dnsCancelar').addEventListener('click', limparForm);
+    $('dnsAtualizar').addEventListener('click', recarregar);
+    $('dnsQNome').addEventListener('keydown', (e) => { if (e.key === 'Enter') { $('dnsConsultar').click(); } });
+    $('dnsConsultar').addEventListener('click', async () => {
+        const nome = $('dnsQNome').value.trim();
+        if (!nome) { return; }
+        const saida = $('dnsQResultado');
+        saida.textContent = 'Consultando…';
+        try {
+            const { status, corpo } = await api('GET', '/api/dns/query?nome=' + encodeURIComponent(nome) + '&tipo=' + $('dnsQTipo').value);
+            saida.textContent = status === 200
+                ? 'Status: ' + corpo.status + '\n' + (corpo.respostas.length ? corpo.respostas.join('\n') : '(sem registros na resposta)')
+                    + '\nServidor: ' + corpo.servidor + ' · ' + quando(corpo.consultado_em)
+                : (corpo.error || 'Consulta recusada.');
+        } catch (e) {
+            if (e.message !== 'sessao') { saida.textContent = 'Falha ao consultar o servidor DNS.'; }
+        }
+    });
+
+    if (!PODE_ALTERAR) { $('dnsFormCard').classList.add('d-none'); }
+    function abrir() {
+        limparForm();
+        recarregar();
+        if (!timer) {
+            timer = setInterval(() => { if (!secao.classList.contains('d-none')) { carregarStatus(); } }, 5000);
+        }
+    }
+    const link = document.querySelector('a[href="#sec-dns"]');
+    if (link) { link.addEventListener('click', abrir); }
+})();
+</script>

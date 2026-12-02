@@ -131,6 +131,7 @@
             <li><a href="#sec-email" class="nav-link" onclick="switchTab('sec-email', this)">E-mail (SMTP/IMAP)</a></li>
             <li><a href="#sec-ssh" class="nav-link" onclick="switchTab('sec-ssh', this)">&gt;_ Acesso SSH</a></li>
             <li><a href="#sec-logs" class="nav-link" onclick="switchTab('sec-logs', this)">Logs técnicos</a></li>
+            <li><a href="#sec-dns" class="nav-link" onclick="switchTab('sec-dns', this)">DNS</a></li>
             <li><a href="#" class="nav-link disabled text-muted">Auditoria <span class="badge badge-parte2 ms-auto">Parte 2</span></a></li>
             <li><a href="#" class="nav-link disabled text-muted">Novos serviços <span class="badge badge-parte2 ms-auto">Parte 2</span></a></li>
         </ul>
@@ -307,6 +308,7 @@
             </div>
 
             <!-- SECÇÃO 5: LOGS -->
+            {% include '_dns_section.html' %}
             <div id="sec-logs" class="tab-section d-none">
                 <h4 class="fw-bold mb-3">Logs Técnicos do Sistema</h4>
                 <div class="card-custom mb-4">
@@ -470,5 +472,6 @@
     });
 </script>
 <script src="{{ url_for('static', filename='js/filelist.js') }}"></script>
+{% include '_dns_script.html' %}
 </body>
 </html>
