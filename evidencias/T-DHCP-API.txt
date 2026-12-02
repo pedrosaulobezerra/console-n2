@@ -1,0 +1,52 @@
+# T-DHCP-API - 2026-12-02T18:43:24-03:00 - versao 58e6d95
+GET /api/dhcp/status -> 200 {"aplicada_em":"2026-12-02T21:43:24.906600Z","coletado_em":"2026-12-02T21:43:24.924956Z","origem":"systemctl is-active + ss (soquete UDP 67) + banco do console","rede":{"dominio":"empresa.test","duracao_concessao_s":3600,"enderecos_de_infraestrutura":["192.168.100.10"],"faixa_dinamica":"192.168.100.
+PASS  a) Kea ativo e escutando em 192.168.100.10:67
+GET /api/dhcp/leases -> 200 {"coletado_em":"2026-12-02T21:43:25.029880Z","itens":[{"duracao_s":3600,"expira_em":"2026-12-02T22:33:08Z","hostname":"ubuntu","ip":"192.168.100.20","mac":"08:00:27:39:31:b3","reservada":true,"restante_s":2983,"situacao":"ativa"}],"origem":"arquivo de concess\u00f5es do Kea, lido por um comando rest
+PASS  b) concessoes reais lidas do Kea por comando restrito
+POST /api/dhcp/reservations -> 201 {"estado":"concluida","mensagem":"Configura\u00e7\u00e3o aplicada: o Kea reiniciou, carregou a nova configura\u00e7\u00e3o e est\u00e1 ativo.","tarefa":13}
+
+PASS  c) reserva criada e Kea reiniciado com a nova configuracao
+GET /api/dhcp/config -> 200 {"aplicada_em":"2026-12-02T21:43:27.196687Z","conteudo":"{\n  \"Dhcp4\": {\n    \"interfaces-config\": {\n      \"interfaces\": [\n        \"enp0s8\"\n      ]\n    },\n    \"lease-database\": {\n      \"type\": \"memfile\",\n      \"persist\": true,\n      \"name\": \"/var/lib/kea/kea-leases4.csv\"\
+PASS  c2) reserva presente na configuracao aplicada
+POST /api/dhcp/reservations -> 409 {"error":"J\u00e1 existe uma reserva para este MAC."}
+
+PASS  d) MAC duplicado recusado
+POST /api/dhcp/reservations -> 409 {"error":"O endere\u00e7o j\u00e1 est\u00e1 reservado para outro cliente."}
+
+PASS  e) IP duplicado recusado
+POST /api/dhcp/reservations -> 422 {"error":"O endere\u00e7o est\u00e1 na faixa din\u00e2mica (192.168.100.100 a 192.168.100.150); reservas devem ficar fora dela."}
+
+PASS  f) IP dentro da faixa dinamica recusado
+POST /api/dhcp/reservations -> 422 {"error":"O endere\u00e7o deve estar na sub-rede 192.168.100.0/24 (nem rede nem broadcast)."}
+
+PASS  g) IP fora da sub-rede recusado
+POST /api/dhcp/reservations -> 422 {"error":"MAC inv\u00e1lido: endere\u00e7os de grupo (multicast/broadcast) ou nulo n\u00e3o podem ser reservados."}
+
+PASS  h) MAC multicast recusado
+POST /api/dhcp/reservations -> 422 {"error":"Endere\u00e7o reservado \u00e0 infraestrutura (servidor Debian)."}
+
+PASS  i) IP da infraestrutura recusado
+POST /api/dhcp/reservations -> 403 {"error":"Acesso negado: o seu perfil (Leitor) n\u00e3o tem permiss\u00e3o para esta a\u00e7\u00e3o."}
+
+PASS  j) leitor nao cria reservas (403)
+PUT /api/dhcp/reservations/2 -> 200 {"estado":"concluida","mensagem":"Configura\u00e7\u00e3o aplicada: o Kea reiniciou, carregou a nova configura\u00e7\u00e3o e est\u00e1 ativo.","tarefa":14}
+
+PASS  k) reserva alterada
+GET /api/dhcp/config -> 200 {"aplicada_em":"2026-12-02T21:43:29.648154Z","conteudo":"{\n  \"Dhcp4\": {\n    \"interfaces-config\": {\n      \"interfaces\": [\n        \"enp0s8\"\n      ]\n    },\n    \"lease-database\": {\n      \"type\": \"memfile\",\n      \"persist\": true,\n      \"name\": \"/var/lib/kea/kea-leases4.csv\"\
+PASS  k2) novo IP na configuracao aplicada
+DELETE /api/dhcp/reservations/2 -> 200 {"estado":"concluida","mensagem":"Configura\u00e7\u00e3o aplicada: o Kea reiniciou, carregou a nova configura\u00e7\u00e3o e est\u00e1 ativo.","tarefa":15}
+
+PASS  l) reserva removida
+GET /api/dhcp/versions -> 200 {"itens":[{"criado_em":"2026-12-02T21:43:31.864598Z","criado_por":"admin","nota":"remover reserva 08:00:27:aa:bb:01","tarefa":15,"versao":4},{"criado_em":"2026-12-02T21:43:29.648154Z","criado_por":"admin","nota":"alterar reserva 08:00:27:aa:bb:01","tarefa":14,"versao":3},{"criado_em":"2026-12-02T21:
+POST /api/dhcp/restore -> 200 {"estado":"concluida","mensagem":"Configura\u00e7\u00e3o aplicada: o Kea reiniciou, carregou a nova configura\u00e7\u00e3o e est\u00e1 ativo.","tarefa":16}
+
+PASS  m) versao 2 restaurada (reserva de volta)
+GET /api/dhcp/logs?filtro=DHCP4_CONFIG_COMPLETE&por_pagina=2 -> 200 {"linhas":["2026-12-02 18:43:32.059 INFO  [kea-dhcp4.dhcp4/155321.139701457762240] DHCP4_CONFIG_COMPLETE DHCPv4 server has completed configuration: added IPv4 subnets: 1; DDNS: disabled","2026-12-02 18:43:29.883 INFO  [kea-dhcp4.dhcp4/155281.140062385289152] DHCP4_CONFIG_COMPLETE DHCPv4 server has c
+PASS  n) log do Kea com filtro e paginacao
+GET /api/dhcp/reservations -> 200 {"itens":[{"atualizado_em":"2026-12-02T21:43:34.056406Z","hostname":"ubuntu","id":1,"ip":"192.168.100.20","mac":"08:00:27:39:31:b3"},{"atualizado_em":"2026-12-02T21:43:34.056407Z","hostname":"labtest","id":2,"ip":"192.168.100.31","mac":"08:00:27:aa:bb:01"}]}
+
+PASS  o) reserva do Ubuntu preservada
+DELETE /api/dhcp/reservations/2 -> 200 {"estado":"concluida","mensagem":"Configura\u00e7\u00e3o aplicada: o Kea reiniciou, carregou a nova configura\u00e7\u00e3o e est\u00e1 ativo.","tarefa":17}
+
+
+RESULTADO: todos os testes passaram

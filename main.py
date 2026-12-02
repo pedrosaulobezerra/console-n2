@@ -14,6 +14,7 @@ from app.modules.ssh_service import execute_ssh_hostname_change
 from app.models import AuditEvent, Task  # noqa: F401 (cria as tabelas)
 from app.audit import init_audit, audit_bp
 from app.dns_routes import dns_bp
+from app.dhcp_routes import dhcp_bp
 
 app = Flask(__name__, template_folder='app/templates', static_folder='app/static')
 app.config['SECRET_KEY'] = os.environ['SECRET_KEY']
@@ -133,6 +134,7 @@ from app.ftp_routes import ftp_bp
 app.register_blueprint(ftp_bp)
 app.register_blueprint(audit_bp)
 app.register_blueprint(dns_bp)
+app.register_blueprint(dhcp_bp)
 if __name__ == '__main__':
     init_db()
     app.run(host='0.0.0.0', port=5000, debug=False)

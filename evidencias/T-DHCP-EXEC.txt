@@ -1,0 +1,10 @@
+# T-DHCP-EXEC - executor de DHCP
+data: 2026-12-02T18:41:39-03:00 | versao: 58e6d95 | servidor: Debian 192.168.100.10
+{"ok": true, "backup": "kea-dhcp4.20261202-184139.bak"}
+PASS  T-DHCP-EXEC-a configuracao valida aplicada e confirmada
+{"ok": false, "etapa": "validacao", "erro": "a configuracao foge da interface ou da sub-rede permitidas"}
+PASS  T-DHCP-EXEC-b interface indevida recusada, configuracao intacta
+{"ok": false, "etapa": "validacao", "erro": "configuracao recusada pelo Kea", "detalhe": "servations lookup is always performed first.\n2026-12-02 18:41:41.523 ERROR [kea-dhcp4.dhcp4/154893.140175646775232] DHCP4_PARSER_FAIL failed to create or run parser for configuration element subnet4: Failed to parse pool definition: isto-nao-e-um-pool (/etc/kea/.novo-1796247701.conf:1:295)\nError encountered: Failed to parse pool definition: isto-nao-e-um-pool (/etc/kea/.novo-1796247701.conf:1:295)"}
+PASS  T-DHCP-EXEC-c sintaxe invalida recusada pelo Kea, configuracao intacta
+
+RESULTADO: todos os testes passaram

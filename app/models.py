@@ -93,3 +93,15 @@ class ConfigVersion(db.Model):
     created_at = db.Column(db.DateTime, nullable=False, default=agora)
     task_id = db.Column(db.Integer)
     note = db.Column(db.String(200))
+
+
+# ---- DHCP gerenciado pelo console ----
+class DhcpReservation(db.Model):
+    __tablename__ = "dhcp_reservation"
+    id = db.Column(db.Integer, primary_key=True)
+    mac = db.Column(db.String(17), nullable=False, unique=True)
+    ip = db.Column(db.String(15), nullable=False, unique=True)
+    hostname = db.Column(db.String(63))
+    created_by = db.Column(db.String(50))
+    created_at = db.Column(db.DateTime, nullable=False, default=agora)
+    updated_at = db.Column(db.DateTime, nullable=False, default=agora, onupdate=agora)

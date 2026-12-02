@@ -14,7 +14,7 @@ from app.models import AuditEvent, agora
 
 audit_bp = Blueprint("audit", __name__)
 
-IGNORAR_EXATOS = {"/api/metrics", "/api/dns/status"}  # polling frequente do painel
+IGNORAR_EXATOS = {"/api/metrics", "/api/dns/status", "/api/dhcp/status", "/api/dhcp/leases"}  # polling frequente do painel
 GET_AUDITADOS = ("/api/audit", "/api/ftp/download", "/api/ftp/verify", "/api/mailbox/message",
                  "/api/dns", "/api/dhcp", "/api/labs")
 LIMITE_FALHAS = 5
