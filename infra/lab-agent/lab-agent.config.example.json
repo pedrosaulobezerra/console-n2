@@ -1,0 +1,26 @@
+{
+  "host": "192.168.56.1",
+  "port": 8765,
+  "allowed_clients": ["192.168.56.1", "192.168.56.10"],
+  "token_file": "C:\\lab-agent\\data\\token.txt",
+  "data_dir": "C:\\lab-agent\\data",
+  "vboxmanage": "C:\\Program Files\\Oracle\\VirtualBox\\VBoxManage.exe",
+  "vm_folder": "C:\\Users\\pedro\\VirtualBox VMs",
+  "base_vm": "BASE-LINUX-v1",
+  "base_snapshot": "base-v4",
+  "base_version_file": "C:\\lab-vdi\\base\\BASE-LINUX-v4.versao.txt",
+  "intnet": "lab",
+  "profiles": {
+    "pequeno": {"cpus": 1, "memory_mb": 2048},
+    "medio":   {"cpus": 2, "memory_mb": 3072}
+  },
+  "max_instances": 2,
+  "min_free_disk_gb": 15,
+  "ram_reserve_mb": 1024,
+  "stop_timeout_s": 60,
+  "lock_wait_s": 30,
+  "clone_timeout_s": 300,
+  "cmd_timeout_s": 60,
+  "ssl_certfile": null,
+  "ssl_keyfile": null
+}

@@ -1,0 +1,20 @@
+# Versões fixas (==) de TODAS as dependências, inclusive as indiretas.
+# Testadas em 04/12/2026: 35 testes passando. Python 3.11+ no Windows (FastAPI 0.165 exige 3.11).
+# Motivo: opentelemetry-api 1.46.0 (indireta do FastAPI) quebra o FastAPI 0.165.1
+# (TypeError: get_logger() ...). Não atualize uma sem rodar os testes.
+fastapi==0.165.1
+starlette==1.10.0
+pydantic==2.14.4
+pydantic_core==2.50.5
+annotated-doc==0.0.7
+annotated-types==0.8.0
+typing_extensions==4.16.0
+typing-inspection==0.4.5
+anyio==4.16.0
+idna==3.21
+opentelemetry-api==1.45.3
+uvicorn==0.55.0
+click==8.5.1
+colorama==0.4.6; platform_system == "Windows"
+h11==0.16.0
+psutil==7.2.2
