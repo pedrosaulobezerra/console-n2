@@ -1,0 +1,17 @@
+T-GW-08 - comportamento na falha do controlador
+Data/hora : 2026-12-06T12:50:35-03:00
+Commit    : d6e470e   Host: servidor-debian   politica padrao local_dividido
+
+[OK] F0 - antes: modo normal nas 2 replicas
+[OK] F2 - a 1a requisicao depois da parada ja e atendida no modo degradado  (200, 'degradado') em 6 ms
+[OK] F1a - degradado: chave falsa e requisicao sem chave continuam 401  falsa=401 sem=401
+[OK] F1b - degradado sob carga (10+10 req/s): nenhuma resposta 5xx  status={200: 120, 429: 120}
+[OK] F1c - degradado: ~5 req/s por replica (taxa/2), total dentro do limite global de 10  a=5.0 b=5.0 total=10.0 req/s
+[OK] F3 - chave revogada com o controlador parado: 401 tambem no modo degradado  antes=200 depois={'a': 401, 'b': 401}
+[OK] F5a - controlador religado: modo normal em <= 2 s  0.11 s
+[OK] F4 - controlador travado: sem 5xx, degradado, p95 <= 250 ms (espera maxima de 150 ms)  p50=155.9 p95=161.9 p99=166.4 ms status={200: 200}
+[OK] F5b - destravado: modo normal em <= 2 s  0.18 s
+[OK] F6 - politica 'fechado': controlador parado -> 503 controlador_indisponivel  a=503; b=503
+[OK] F7 - no fim: politica local_dividido e modo normal de novo
+
+RESULTADO : 11 de 11 verificacoes OK

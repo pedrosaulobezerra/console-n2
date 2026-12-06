@@ -1,6 +1,6 @@
 # Desenho: Gateway de APIs (serviço exclusivo, incremento 4)
 
-Versão 0.2 (06/12/2026). **Aprovado pelo usuário e pelo Prof. Matias** (item 12 da lista de serviços exclusivos do enunciado: *"Autenticação e cotas globais entre réplicas; demonstrar limite compartilhado e comportamento na falha do controlador"*). A v0.2 reorganiza o desenho em torno desses três pontos. Depois do commit 1, vira `docs/gateway-api.md` no repositório e as decisões da seção 10 viram ADRs.
+Versão 0.3 (06/12/2026; commit 1 aplicado em `d6e470e`, commit 2 testado). **Aprovado pelo usuário e pelo Prof. Matias** (item 12 da lista de serviços exclusivos do enunciado: *"Autenticação e cotas globais entre réplicas; demonstrar limite compartilhado e comportamento na falha do controlador"*). A v0.2 reorganiza o desenho em torno desses três pontos. Depois do commit 1, vira `docs/gateway-api.md` no repositório e as decisões da seção 10 viram ADRs.
 
 ## 1. Resumo
 
@@ -71,14 +71,14 @@ O volume diário vai para disco a cada 5 s, então sobrevive a um reinício do c
 | `demo` | 10 req/s | 10 | 100 | demonstrar a cota diária na apresentação |
 | `experimento` | 1000 req/s | 200 | sem limite | só para o teste de capacidade, desativado fora dele |
 
-Sem chave, por IP, 20 req/s em cada réplica (contra varredura de chaves).
+Requisições **sem** chave: 20 req/s por IP em cada réplica, para proteger o controlador. Tentativas com chave inválida aparecem nos contadores do controlador (`invalidas`).
 
 ## 5. Comportamento na falha do controlador
 
 | Situação | Como a réplica percebe | O que acontece (política padrão `local_dividido`) |
 |---|---|---|
 | Controlador parado (`systemctl stop`) | conexão recusada, na hora | modo degradado: chave conferida pelo mapa local; limite local = **taxa global ÷ 2** por réplica (padrao: 5 req/s em cada), então a soma continua ≤ 10 req/s; o volume diário não é contado (risco aceito, limitado pela taxa); log marca `"modo":"degradado"` |
-| Controlador travado (`kill -STOP`) | tempo de espera de 150 ms | igual ao anterior, mas cada requisição espera até 150 ms antes de cair no degradado (medido em H4) |
+| Controlador travado (`kill -STOP`) | tempo de espera de 150 ms | igual ao anterior, mas cada requisição espera até 150 ms antes de cair no degradado (medido em H4). Ao destravar, o controlador ainda processa as consultas que ficaram na fila, então o contador pode subir um pouco mais que o real (efeito pequeno, aceito) |
 | Controlador volta | a próxima consulta responde | volta ao modo normal na mesma hora; o balde recomeça cheio e o volume diário continua do disco |
 | Política `fechado` (Admin escolhe) | igual | 503 `controlador_indisponivel` para tudo em `/v1`, ou seja, segurança acima de disponibilidade |
 | Política `local_cheio` (só no experimento) | igual | cada réplica aplica o limite **inteiro**, o que mostra o problema: o cliente consegue 2× o limite |

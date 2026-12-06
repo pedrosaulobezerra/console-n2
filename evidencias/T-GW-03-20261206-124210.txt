@@ -1,0 +1,12 @@
+T-GW-03 - cota diaria global entre replicas
+Data/hora : 2026-12-06T12:41:47-03:00
+Commit    : d6e470e   Host: servidor-debian   Plano demo: 10 req/s, rajada 10, 100 req/dia
+
+   cliente de teste: t03-8d26ed (plano demo)
+[OK] D1 - 100 requisicoes (50 na replica a + 50 na b) aceitas  a: 50x200  b: 50x200
+[OK] D2a - replica a: requisicao alem da cota -> 429 cota_diaria  {"erro":"limite_excedido","motivo":"cota_diaria"}
+[OK] D2b - replica b: requisicao alem da cota -> 429 cota_diaria  {"erro":"limite_excedido","motivo":"cota_diaria"}
+[OK] D3 - o controlador mostra 100 usadas hoje (soma das replicas) e as recusas  dia_usado=100 recusas_cota=2 limite=100
+[OK] D4 - depois de reiniciar o controlador a cota continua esgotada  HTTP 429 {"erro":"limite_excedido","motivo":"cota_diaria"} dia_usado=100
+
+RESULTADO : 5 de 5 verificacoes OK

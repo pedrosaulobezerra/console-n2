@@ -1,0 +1,14 @@
+T-GW-07 - limite compartilhado entre replicas
+Data/hora : 2026-12-06T12:42:10-03:00
+Commit    : d6e470e   Host: servidor-debian   Plano padrao 10 req/s rajada 20; carga 10 req/s em a + 10 req/s em b por 20 s; janela (3, 20) s
+
+   com controlador: total 10.0 aceitas/s (a=5.0, b=5.0) status={200: 170, 429: 170} modos=['normal']
+[OK] L1 - com o controlador o total aceito fica no limite global (10 req/s +-10%), nao em 20  10.0 req/s
+[OK] L2 - as duas replicas atendem parte do limite (a cota e uma so, dividida)  a=5.0 b=5.0
+[OK] L3 - o excedente recebe 429 motivo 'taxa', sem erro 5xx  429=170 motivos={'taxa'}
+   contraprova: politica local_cheio + controlador parado
+   sem controlador, limite local inteiro: total 20.0 aceitas/s (a=10.0, b=10.0) status={200: 340} modos=['degradado']
+[OK] L4 - sem cota global cada replica aplica o limite sozinha e o cliente passa de ~2x o limite  20.0 req/s (esperado ~20)
+   conclusao: com controlador 10.0 req/s x sem cota global 20.0 req/s
+
+RESULTADO : 4 de 4 verificacoes OK

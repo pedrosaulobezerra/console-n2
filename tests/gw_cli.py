@@ -79,12 +79,13 @@ class Gateway:
         self.ctx = ssl.create_default_context(cafile=ca)
         self.ctx.minimum_version = ssl.TLSVersion.TLSv1_2
         self.ultima_tls = None
+        self.padrao: dict = {}       # cabecalhos enviados em toda requisicao (ex.: X-Api-Key do teste)
 
     def req(self, replica: str, metodo: str, caminho: str, headers: dict | None = None) -> Resposta:
         c = http.client.HTTPSConnection(self.host, REPLICAS[replica], context=self.ctx, timeout=self.timeout)
         t0 = time.perf_counter()
         try:
-            c.request(metodo, caminho, headers=headers or {})
+            c.request(metodo, caminho, headers={**self.padrao, **(headers or {})})
             r = c.getresponse()
             corpo = r.read().decode("utf-8", "replace")
             self.ultima_tls = c.sock.version() if c.sock else None
@@ -120,3 +121,125 @@ def impressao_digital_pem(pem: str) -> str:
     der = ssl.PEM_cert_to_DER_cert(pem)
     d = hashlib.sha256(der).hexdigest().upper()
     return ":".join(d[i:i + 2] for i in range(0, len(d), 2))
+
+
+# ---------------------------------------------------------------- commit 2: chaves e carga
+import queue  # noqa: E402
+import threading  # noqa: E402
+
+
+def chaves(*args) -> subprocess.CompletedProcess:
+    """Ferramenta provisoria de gestao (commit 2). A saida com a chave nunca vai para a evidencia."""
+    return sudo("/usr/local/sbin/console-gw-chaves", *args, timeout=60)
+
+
+def criar_cliente(nome: str, plano: str) -> dict:
+    r = chaves("criar", nome, plano, "--json")
+    if r.returncode != 0:
+        raise RuntimeError(f"criar {nome}: {r.stderr.strip()[-300:]}")
+    return json.loads(r.stdout.strip().splitlines()[-1])
+
+
+def revogar_cliente(nome: str):
+    return chaves("revogar", nome)
+
+
+def politica(p: str):
+    r = chaves("politica", p)
+    if r.returncode != 0:
+        raise RuntimeError(f"politica {p}: {r.stderr.strip()[-300:]}")
+
+
+def estado_ctl() -> dict:
+    r = chaves("estado")
+    return json.loads(r.stdout) if r.returncode == 0 else {}
+
+
+def ctl_pid() -> str:
+    r = sudo("systemctl", "show", "-p", "MainPID", "console-gw-ctl")
+    return r.stdout.strip().split("=", 1)[-1]
+
+
+def p_ms(valores, p):
+    if not valores:
+        return float("nan")
+    v = sorted(valores)
+    k = max(0, min(len(v) - 1, int(round(p / 100 * len(v) + 0.5)) - 1))
+    return v[k]
+
+
+class Amostra:
+    __slots__ = ("t", "replica", "status", "ms", "modo", "motivo")
+
+    def __init__(self, t, replica, status, ms, modo="", motivo=""):
+        self.t, self.replica, self.status, self.ms, self.modo, self.motivo = t, replica, status, ms, modo, motivo
+
+
+def carga(gw: Gateway, alvos, duracao: float, headers=None, caminho="/v1/eco", trabalhadores=4):
+    """Carga de taxa constante (modelo aberto). alvos = [(replica, req_por_s), ...].
+    A latencia conta a partir do instante AGENDADO (inclui fila), para nao esconder atraso."""
+    t0 = time.perf_counter() + 0.3
+    res, trava = [], threading.Lock()
+
+    def trabalhador(replica, fila):
+        conn = None
+        while True:
+            ts = fila.get()
+            if ts is None:
+                return
+            espera = ts - time.perf_counter()
+            if espera > 0:
+                time.sleep(espera)
+            try:
+                if conn is None:
+                    conn = http.client.HTTPSConnection(gw.host, REPLICAS[replica], context=gw.ctx, timeout=gw.timeout)
+                conn.request("GET", caminho, headers=headers or {})
+                r = conn.getresponse()
+                corpo = r.read()
+                motivo = ""
+                if r.status == 429:
+                    try:
+                        motivo = json.loads(corpo).get("motivo", "")
+                    except ValueError:
+                        pass
+                a = Amostra(ts - t0, replica, r.status, (time.perf_counter() - ts) * 1000,
+                            r.getheader("X-Gw-Modo", ""), motivo)
+            except (OSError, http.client.HTTPException):
+                a = Amostra(ts - t0, replica, 0, (time.perf_counter() - ts) * 1000)
+                if conn is not None:
+                    conn.close()
+                conn = None
+            with trava:
+                res.append(a)
+
+    threads = []
+    for replica, rps in alvos:
+        fila = queue.Queue()
+        n = int(rps * duracao)
+        for i in range(n):
+            fila.put(t0 + i / rps)
+        for _ in range(trabalhadores):
+            fila.put(None)
+        for _ in range(trabalhadores):
+            th = threading.Thread(target=trabalhador, args=(replica, fila), daemon=True)
+            th.start()
+            threads.append(th)
+    for th in threads:
+        th.join()
+    return sorted(res, key=lambda a: a.t)
+
+
+def resumo(amostras, desde: float, ate: float):
+    """Resumo da janela [desde, ate) em segundos desde o inicio da carga."""
+    sel = [a for a in amostras if desde <= a.t < ate]
+    dur = max(1e-9, ate - desde)
+    por = {}
+    for a in sel:
+        por[a.status] = por.get(a.status, 0) + 1
+    ok = [a.ms for a in sel if a.status == 200]
+    return {
+        "n": len(sel), "status": dict(sorted(por.items())), "aceitas_por_s": round(por.get(200, 0) / dur, 2),
+        "p50": round(p_ms(ok, 50), 1), "p95": round(p_ms(ok, 95), 1), "p99": round(p_ms(ok, 99), 1),
+        "erros_5xx": sum(v for k, v in por.items() if k >= 500 or k == 0),
+        "modos": sorted({a.modo for a in sel if a.modo}),
+    }

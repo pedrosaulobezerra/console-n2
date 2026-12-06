@@ -20,8 +20,10 @@ import time
 import uuid
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from gw_cli import (CA_PADRAO, REPLICAS, Evidencia, Gateway, impressao_digital_pem, sudo,  # noqa: E402
-                    sudo_disponivel, tcp_aberta)
+from gw_cli import (CA_PADRAO, REPLICAS, Evidencia, Gateway, criar_cliente, impressao_digital_pem,  # noqa: E402
+                    revogar_cliente, sudo, sudo_disponivel, tcp_aberta)
+
+FERRAMENTA = "/usr/local/sbin/console-gw-chaves"   # existe a partir do commit 2 (chave obrigatoria em /v1)
 
 LOG = "/var/log/console-gw/{r}.access.json"
 
@@ -49,9 +51,26 @@ def main():
     ap.add_argument("--host", default="192.168.100.10")
     ap.add_argument("--ca", default=CA_PADRAO)
     ap.add_argument("--cliente", action="store_true", help="modo cliente (Ubuntu): sem sudo no servidor")
+    ap.add_argument("--chave", help="chave de API (modo cliente, depois do commit 2)")
     a = ap.parse_args()
 
     gw = Gateway(a.host, a.ca)
+    temporario = None
+    if a.chave:
+        gw.padrao = {"X-Api-Key": a.chave}
+    elif not a.cliente and os.path.exists(FERRAMENTA) and sudo_disponivel():
+        import secrets
+        temporario = "t01-" + secrets.token_hex(3)
+        gw.padrao = {"X-Api-Key": criar_cliente(temporario, "alto")["chave"]}
+        time.sleep(2.5)
+    try:
+        executar(a, gw)
+    finally:
+        if temporario:
+            revogar_cliente(temporario)
+
+
+def executar(a, gw):
     ev = Evidencia("T-GW-01" + ("-cliente" if a.cliente else ""), "roteamento, TLS, balanceamento e replicas",
                    f"Alvo: https://{a.host}:8443|8444")
 
@@ -84,7 +103,7 @@ def main():
                  f"instancias={sorted(inst)} status={sorted({x.status for x in rs})}")
 
     # R5/R6 - X-Request-Id injetado e X-Api-Key removida
-    rs, _ = eco_varias(gw, "a", 10, {"X-Api-Key": "teste-nao-deve-passar"})
+    rs, _ = eco_varias(gw, "a", 10, None if gw.padrao else {"X-Api-Key": "teste-nao-deve-passar"})
     ids = [x.h("x-request-id") for x in rs]
     iguais = all(x.h("x-request-id") == x.json().get("request_id") for x in rs)
     ev.check("R5", iguais and len(set(ids)) == 10 and all(len(i) == 32 for i in ids),

@@ -1,7 +1,7 @@
 [Unit]
 Description=Gateway de APIs do console-n2 - replica %i (nginx)
 Documentation=file:///opt/console-n2/docs/gateway-api.md
-After=network-online.target console-gw-api@9101.service console-gw-api@9102.service
+After=network-online.target console-gw-api@9101.service console-gw-api@9102.service console-gw-ctl.service
 Wants=network-online.target
 
 [Service]
