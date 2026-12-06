@@ -1,0 +1,69 @@
+{# Tema claro/escuro do painel (acessibilidade). Incluído no <head> do dashboard.html, antes de </head>.
+   1) O script roda antes de o corpo ser desenhado: aplica no <html> o tema salvo (localStorage) ou,
+      na primeira visita, o do sistema (prefers-color-scheme). Assim não há "flash" de tema errado.
+   2) O Bootstrap 5.3 já tem modo escuro (data-bs-theme="dark"): cards, tabelas, formulários, alertas.
+      O CSS abaixo só cobre o que é do próprio painel (cabeçalho, cards de métricas, <pre> claros...).
+   Tema claro = visual original: nenhuma regra de cor vale sem data-tema="escuro". #}
+<script>
+(function () {
+    var tema = null;
+    try { tema = localStorage.getItem("console-n2-tema"); } catch (e) { /* armazenamento bloqueado */ }
+    if (tema !== "claro" && tema !== "escuro") {
+        tema = (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) ? "escuro" : "claro";
+    }
+    document.documentElement.setAttribute("data-tema", tema);
+    document.documentElement.setAttribute("data-bs-theme", tema === "escuro" ? "dark" : "light");
+})();
+</script>
+<style>
+    /* botão (nos dois temas) */
+    .tema-botao { display: inline-flex; align-items: center; gap: .35rem; white-space: nowrap; }
+    .tema-botao svg { width: 1rem; height: 1rem; flex: none; }
+    .tema-botao .tema-icone-sol { display: none; }
+    html[data-tema="escuro"] .tema-botao .tema-icone-lua { display: none; }
+    html[data-tema="escuro"] .tema-botao .tema-icone-sol { display: inline; }
+    /* ligado (aria-pressed=true): fundo marcado, para ficar claro que o modo escuro está ativo */
+    html[data-tema="escuro"] .tema-botao[aria-pressed="true"] { --bs-btn-bg: #2f3a48; --bs-btn-color: #e3e6ea; --bs-btn-border-color: #8bb9fe; --bs-btn-hover-bg: #3d4b5c; --bs-btn-hover-border-color: #8bb9fe; }
+    .tema-botao:focus-visible { outline: 3px solid #0a58ca; outline-offset: 2px; box-shadow: none; }
+    html[data-tema="escuro"] .tema-botao:focus-visible { outline-color: #8bb9fe; }
+    @media (max-width: 575.98px) { .tema-botao .tema-texto { display: none; } }
+
+    /* tema escuro: variáveis do painel + ajustes finos do Bootstrap */
+    html[data-tema="escuro"] {
+        color-scheme: dark;
+        --main-bg: #15181c;
+        --card-border: #343a40;
+        --bs-body-bg: #15181c;
+        --bs-body-color: #e3e6ea;
+        --bs-secondary-color: #aeb6bf;
+        --bs-code-color: #f4a3cb;
+        --bs-link-color: #8bb9fe;
+        --bs-link-color-rgb: 139, 185, 254;
+        --bs-link-hover-color-rgb: 179, 209, 255;
+        --tema-superficie: #1e2227;
+        --tema-superficie-2: #262b31;
+    }
+    html[data-tema="escuro"] .top-header,
+    html[data-tema="escuro"] .card-custom { background: var(--tema-superficie); color: var(--bs-body-color); }
+    html[data-tema="escuro"] .card { --bs-card-bg: var(--tema-superficie); --bs-card-cap-bg: var(--tema-superficie-2); }
+    html[data-tema="escuro"] .metric-val { color: #f1f3f5; }
+    html[data-tema="escuro"] .metric-title { color: #aeb6bf; }
+    html[data-tema="escuro"] .status-online { background: #12391f; color: #86e0a8; }
+    html[data-tema="escuro"] .text-muted { color: var(--bs-secondary-color) !important; }
+    /* "Pedro Bezerra" e outros textos .text-dark fora de selos */
+    html[data-tema="escuro"] .text-dark:not(.badge) { color: var(--bs-body-color) !important; }
+    /* blocos .bg-light (log do Kea, configuração aplicada, consulta DNS); selos claros continuam claros */
+    html[data-tema="escuro"] .bg-light:not(.badge) { background-color: #0f1215 !important; color: var(--bs-body-color); }
+    html[data-tema="escuro"] .table-light { --bs-table-color: #e3e6ea; --bs-table-bg: var(--tema-superficie-2); --bs-table-border-color: #3d444c;
+        --bs-table-hover-bg: #2d3339; --bs-table-hover-color: #e3e6ea; color: #e3e6ea; border-color: #3d444c; }
+    html[data-tema="escuro"] .table { --bs-table-bg: transparent; }
+    html[data-tema="escuro"] .btn-outline-secondary { --bs-btn-color: #ced4da; --bs-btn-border-color: #6c757d; }
+    html[data-tema="escuro"] .btn-outline-danger { --bs-btn-color: #ff8a93; --bs-btn-border-color: #e35d6a; }
+    html[data-tema="escuro"] .btn-outline-primary { --bs-btn-color: #8bb9fe; --bs-btn-border-color: #6ea8fe; }
+    html[data-tema="escuro"] .btn-outline-success { --bs-btn-color: #75d69c; --bs-btn-border-color: #3fa66e; --bs-btn-active-color: #fff; }
+    html[data-tema="escuro"] .text-danger { color: #ff8a93 !important; }
+    html[data-tema="escuro"] .text-success { color: #75d69c !important; }
+    html[data-tema="escuro"] .text-primary { color: #8bb9fe !important; }
+    /* o menu lateral e o terminal de logs já são escuros: ficam iguais ao tema claro */
+    html[data-tema="escuro"] .sidebar .nav-link.disabled.text-muted { color: rgba(33, 37, 41, .75) !important; }
+</style>

@@ -1,0 +1,56 @@
+{# Botão de acessibilidade: alterna tema claro/escuro. Incluído no cabeçalho do dashboard.html.
+   Rótulo fixo ("Tema escuro") + aria-pressed: o leitor de tela anuncia "Tema escuro, botão, pressionado/não pressionado".
+   É um <button> nativo: Tab chega nele, Enter e Espaço acionam. #}
+<button type="button" id="temaBotao" class="btn btn-sm btn-outline-secondary tema-botao"
+        aria-pressed="false" aria-label="Tema escuro" title="Alternar tema claro/escuro">
+    <svg class="tema-icone-lua" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M6 .278a.77.77 0 0 1 .08.858 7.2 7.2 0 0 0-.878 3.46c0 4.021 3.278 7.277 7.318 7.277q.792-.001 1.533-.16a.79.79 0 0 1 .81.316.73.73 0 0 1-.031.893A8.35 8.35 0 0 1 8.344 16C3.734 16 0 12.286 0 7.71 0 4.266 2.114 1.312 5.124.06A.75.75 0 0 1 6 .278"/></svg>
+    <svg class="tema-icone-sol" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M8 0a.5.5 0 0 1 .5.5v2a.5.5 0 0 1-1 0v-2A.5.5 0 0 1 8 0m0 13a.5.5 0 0 1 .5.5v2a.5.5 0 0 1-1 0v-2A.5.5 0 0 1 8 13m8-5a.5.5 0 0 1-.5.5h-2a.5.5 0 0 1 0-1h2a.5.5 0 0 1 .5.5M3 8a.5.5 0 0 1-.5.5h-2a.5.5 0 0 1 0-1h2A.5.5 0 0 1 3 8m10.657-5.657a.5.5 0 0 1 0 .707l-1.414 1.415a.5.5 0 1 1-.707-.708l1.414-1.414a.5.5 0 0 1 .707 0m-9.193 9.193a.5.5 0 0 1 0 .707L3.05 13.657a.5.5 0 0 1-.707-.707l1.414-1.414a.5.5 0 0 1 .707 0m9.193 2.121a.5.5 0 0 1-.707 0l-1.414-1.414a.5.5 0 0 1 .707-.707l1.414 1.414a.5.5 0 0 1 0 .707M4.464 4.465a.5.5 0 0 1-.707 0L2.343 3.05a.5.5 0 1 1 .707-.707l1.414 1.414a.5.5 0 0 1 0 .708"/></svg>
+    <span class="tema-texto" aria-hidden="true">Tema escuro</span>
+</button>
+<script>
+(function () {
+    var CHAVE = "console-n2-tema";
+    var raiz = document.documentElement;
+    var botao = document.getElementById("temaBotao");
+    if (!botao) { return; }
+    var midia = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+
+    function salvo() {
+        try { var t = localStorage.getItem(CHAVE); return (t === "claro" || t === "escuro") ? t : null; }
+        catch (e) { return null; }
+    }
+    // Gráficos (Chart.js): cor de rótulos e grade acompanham o tema.
+    function temaGraficos(escuro) {
+        if (!window.Chart || !Chart.defaults) { return; }
+        Chart.defaults.color = escuro ? "#c9d1d9" : "#666";
+        Chart.defaults.borderColor = escuro ? "rgba(255, 255, 255, 0.12)" : "rgba(0, 0, 0, 0.1)";
+        var lista = Chart.instances ? Object.values(Chart.instances) : [];
+        lista.forEach(function (g) { try { g.update("none"); } catch (e) { /* ignora */ } });
+    }
+    function aplicar(tema) {
+        raiz.setAttribute("data-tema", tema);
+        raiz.setAttribute("data-bs-theme", tema === "escuro" ? "dark" : "light");
+        var escuro = tema === "escuro";
+        botao.setAttribute("aria-pressed", escuro ? "true" : "false");
+        temaGraficos(escuro);
+        botao.title = escuro ? "Tema escuro ativo. Clique para voltar ao tema claro"
+                             : "Tema claro ativo. Clique para usar o tema escuro";
+    }
+    aplicar(raiz.getAttribute("data-tema") === "escuro" ? "escuro" : "claro");
+
+    botao.addEventListener("click", function () {
+        var novo = raiz.getAttribute("data-tema") === "escuro" ? "claro" : "escuro";
+        aplicar(novo);
+        try { localStorage.setItem(CHAVE, novo); } catch (e) { /* segue sem lembrar */ }
+    });
+    // Sem escolha salva, acompanha o tema do sistema se ele mudar com a página aberta.
+    if (midia) {
+        var seguir = function (ev) { if (!salvo()) { aplicar(ev.matches ? "escuro" : "claro"); } };
+        if (midia.addEventListener) { midia.addEventListener("change", seguir); } else if (midia.addListener) { midia.addListener(seguir); }
+    }
+    // Outra aba mudou o tema: acompanha.
+    window.addEventListener("storage", function (ev) {
+        if (ev.key === CHAVE && (ev.newValue === "claro" || ev.newValue === "escuro")) { aplicar(ev.newValue); }
+    });
+})();
+</script>

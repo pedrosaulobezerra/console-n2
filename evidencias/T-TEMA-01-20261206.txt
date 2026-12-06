@@ -1,0 +1,66 @@
+T-TEMA-01 - botão de tema claro/escuro (acessibilidade)
+data: 2026-12-06T22:08:01+00:00
+ambiente: Chrome for Testing 158.0.8127.88 headless, 1600x1000; dashboard.html real do console (tema-entrada.tgz de 06/12/2026) renderizado com Jinja, Bootstrap 5.3.2 do próprio console, Chart.js 4; APIs simuladas (só /api/metrics com dados; demais respondem 503) e linhas de amostra injetadas nas tabelas para medir contraste
+contraste: axe-core, regra color-contrast (WCAG AA), aba visível de cada vez, sem o menu lateral
+
+OK    1ª visita segue o sistema (light) 
+OK    sem flash (light): tema já certo quando o <body> nasce rgb(244, 246, 249)
+OK    aria-pressed coerente (light) 
+OK    1ª visita segue o sistema (dark) 
+OK    sem flash (dark): tema já certo quando o <body> nasce rgb(21, 24, 28)
+OK    aria-pressed coerente (dark) 
+OK    clique liga o escuro 
+OK    escolha salva no localStorage 
+OK    recarregar mantém o escuro (sistema claro) 
+OK    data-bs-theme=dark (Bootstrap 5.3) 
+OK    Tab alcança o botão 12 Tabs
+OK    foco visível (contorno 3px) solid 3px
+OK    Espaço alterna para claro 
+OK    Enter alterna para escuro 
+OK    nome acessível 'Tema escuro' + aria-pressed Tema escuro | true
+OK    rótulos dos gráficos claros no escuro #c9d1d9
+OK    botão à esquerda do nome (nome segue no canto direito) [True, 1333, 1149]
+OK    claro igual ao original: sec-arquivos 
+OK    claro igual ao original: sec-email 
+OK    claro igual ao original: sec-ssh 
+OK    claro igual ao original: sec-logs 
+OK    claro igual ao original: sec-dns 
+OK    claro igual ao original: sec-dhcp 
+OK    claro igual ao original: sec-lab 
+OK    claro igual ao original: sec-gw 
+axe contraste claro/sec-visao-geral: 0 violação(ões)
+axe contraste claro/sec-arquivos: 0 violação(ões)
+axe contraste claro/sec-email: 2 violação(ões)
+      button[data-folder="Sent"] :: Element has insufficient color contrast of 4.26 (foreground color: #198754, background color: #f8f8f9, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1
+      #mb-refresh :: Element has insufficient color contrast of 4.41 (foreground color: #6c757d, background color: #f8f8f9, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1
+axe contraste claro/sec-ssh: 0 violação(ões)
+axe contraste claro/sec-logs: 0 violação(ões)
+axe contraste claro/sec-dns: 2 violação(ões)
+      #sec-dns > p > code:nth-child(3) :: Element has insufficient color contrast of 4.15 (foreground color: #d63384, background color: #f4f6f9, font size: 9.2pt (12.25px), font weight: normal). Expected contrast ratio of 4.5:
+      #sec-dns > p > code:nth-child(4) :: Element has insufficient color contrast of 4.15 (foreground color: #d63384, background color: #f4f6f9, font size: 9.2pt (12.25px), font weight: normal). Expected contrast ratio of 4.5:
+axe contraste claro/sec-dhcp: 4 violação(ões)
+      #sec-dhcp > p > code:nth-child(3) :: Element has insufficient color contrast of 4.15 (foreground color: #d63384, background color: #f4f6f9, font size: 9.2pt (12.25px), font weight: normal). Expected contrast ratio of 4.5
+      #sec-dhcp > p > code:nth-child(4) :: Element has insufficient color contrast of 4.15 (foreground color: #d63384, background color: #f4f6f9, font size: 9.2pt (12.25px), font weight: normal). Expected contrast ratio of 4.5
+      #dhcpVerConfig :: Element has insufficient color contrast of 4.41 (foreground color: #6c757d, background color: #f8f8f9, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1
+      #dhcpLogBuscar :: Element has insufficient color contrast of 4.24 (foreground color: #0d6efd, background color: #f8f8f9, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1
+axe contraste claro/sec-lab: 2 violação(ões)
+      #sec-lab > p > code:nth-child(2) :: Element has insufficient color contrast of 4.15 (foreground color: #d63384, background color: #f4f6f9, font size: 9.2pt (12.25px), font weight: normal). Expected contrast ratio of 4.5:
+      #sec-lab > p > code:nth-child(3) :: Element has insufficient color contrast of 4.15 (foreground color: #d63384, background color: #f4f6f9, font size: 9.2pt (12.25px), font weight: normal). Expected contrast ratio of 4.5:
+axe contraste claro/sec-gw: 6 violação(ões)
+      #sec-gw > p > code:nth-child(1) :: Element has insufficient color contrast of 4.15 (foreground color: #d63384, background color: #f4f6f9, font size: 9.2pt (12.25px), font weight: normal). Expected contrast ratio of 4.5:1
+      #sec-gw > p > code:nth-child(2) :: Element has insufficient color contrast of 4.15 (foreground color: #d63384, background color: #f4f6f9, font size: 9.2pt (12.25px), font weight: normal). Expected contrast ratio of 4.5:1
+      #sec-gw > p > code:nth-child(3) :: Element has insufficient color contrast of 4.15 (foreground color: #d63384, background color: #f4f6f9, font size: 9.2pt (12.25px), font weight: normal). Expected contrast ratio of 4.5:1
+      #sec-gw > p > code:nth-child(4) :: Element has insufficient color contrast of 4.15 (foreground color: #d63384, background color: #f4f6f9, font size: 9.2pt (12.25px), font weight: normal). Expected contrast ratio of 4.5:1
+      code:nth-child(5) :: Element has insufficient color contrast of 4.15 (foreground color: #d63384, background color: #f4f6f9, font size: 9.2pt (12.25px), font weight: normal). Expected contrast ratio of 4.5:1
+      #gwFiltrar :: Element has insufficient color contrast of 4.41 (foreground color: #6c757d, background color: #f8f8f9, font size: 10.5pt (14px), font weight: normal). Expected contrast ratio of 4.5:1
+axe contraste escuro/sec-visao-geral: 0 violação(ões)
+axe contraste escuro/sec-arquivos: 0 violação(ões)
+axe contraste escuro/sec-email: 0 violação(ões)
+axe contraste escuro/sec-ssh: 0 violação(ões)
+axe contraste escuro/sec-logs: 0 violação(ões)
+axe contraste escuro/sec-dns: 0 violação(ões)
+axe contraste escuro/sec-dhcp: 0 violação(ões)
+axe contraste escuro/sec-lab: 0 violação(ões)
+axe contraste escuro/sec-gw: 0 violação(ões)
+
+RESUMO: 25 OK, 0 falha(s) []
