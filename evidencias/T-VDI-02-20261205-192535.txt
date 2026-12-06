@@ -1,0 +1,24 @@
+T-VDI-02 - provisionamento pelo console e prontidao verificada
+Data/hora : 2026-12-05T19:25:01-03:00
+Commit    : ce0c864   Console: http://127.0.0.1:5000   Host: servidor-debian
+
+Usuario   : operador (papel operador)   Perfil: pequeno
+[OK] P0 - usuario pode criar instancias  papel=operador
+[OK] P1 - agente do host acessivel pelo console  versao=1.0.0 worker=ativo
+[OK] P2 - catalogo com imagem versionada presente no host  BASE-LINUX-v1@base-v4 versao='BASE-LINUX-v1 base-v4 (2026-12-04)'
+[OK] P3 - dois perfis no catalogo  pequeno=1vCPU/2048MiB, medio=2vCPU/3072MiB
+   antes: reservado={'instancias': 0, 'memoria_mb': 0, 'vcpus': 0}  uso do usuario={'instancias': 0, 'memoria_mb': 0, 'vcpus': 0}  cota={'max_instancias': 1, 'max_memoria_mb': 3072, 'max_vcpus': 2, 'padrao': True}
+   antes: host RAM livre=2438 MB, ligadas=[]
+[OK] A1 - solicitacao aceita (202) e registrada como 'solicitada'  HTTP 202  
+   instancia id=3 nome=lab-operador-3 estado=solicitada
+[OK] A2 - repeticao com a mesma Idempotency-Key devolve a mesma instancia (200)  HTTP 200
+[OK] A3 - capacidade reservada na admissao (antes de criar a VM)  reservado 0 -> 2048 MiB
+[OK] A4 - dados de conexao recusados antes de 'disponivel'  HTTP 409 nao_disponivel
+   acompanhamento (estado / etapa):
+   t=   0.0s  solicitada                    
+   t=   3.1s  em_criacao   clonar           
+   t=   6.1s  iniciando    ligar            
+   t=   9.1s  falha        ligar            capacidade_insuficiente: 2430 MB livres, precisa de 2560 MB
+[FALHA] E1 - instancia chegou a 'disponivel'  em 10 s erro=capacidade_insuficiente: 2430 MB livres, precisa de 2560 MB
+
+RESULTADO : 8 de 9 verificacoes OK
