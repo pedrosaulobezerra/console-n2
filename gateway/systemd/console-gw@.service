@@ -1,0 +1,21 @@
+[Unit]
+Description=Gateway de APIs do console-n2 - replica %i (nginx)
+Documentation=file:///opt/console-n2/docs/gateway-api.md
+After=network-online.target console-gw-api@9101.service console-gw-api@9102.service
+Wants=network-online.target
+
+[Service]
+Type=forking
+PIDFile=/run/console-gw-%i.pid
+ExecStartPre=/usr/sbin/nginx -t -q -c /etc/console-gw/%i/nginx.conf
+ExecStart=/usr/sbin/nginx -c /etc/console-gw/%i/nginx.conf
+ExecReload=/usr/sbin/nginx -t -q -c /etc/console-gw/%i/nginx.conf
+ExecReload=/bin/kill -s HUP $MAINPID
+ExecStop=-/sbin/start-stop-daemon --quiet --stop --retry QUIT/5/TERM/5 --pidfile /run/console-gw-%i.pid
+TimeoutStopSec=15
+KillMode=mixed
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

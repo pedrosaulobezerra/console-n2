@@ -1,0 +1,15 @@
+/var/log/console-gw/*.json /var/log/console-gw/*.log {
+    daily
+    rotate 7
+    missingok
+    notifempty
+    compress
+    delaycompress
+    create 0640 root adm
+    sharedscripts
+    postrotate
+        for p in /run/console-gw-a.pid /run/console-gw-b.pid; do
+            [ -s "$p" ] && kill -USR1 "$(cat "$p")" 2>/dev/null || true
+        done
+    endscript
+}

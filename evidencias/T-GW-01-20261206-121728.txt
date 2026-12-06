@@ -1,0 +1,28 @@
+T-GW-01 - roteamento, TLS, balanceamento e replicas
+Data/hora : 2026-12-06T12:17:10-03:00
+Commit    : 1dc3900   Host: servidor-debian   Alvo: https://192.168.100.10:8443|8444
+
+[OK] R1a - replica a (porta 8443) responde /gw/health  HTTP 200 versao=c1-manual
+[OK] R2a - TLS da replica a validado pela CA e pelo nome/IP do certificado  TLSv1.3
+[OK] R1b - replica b (porta 8444) responde /gw/health  HTTP 200 versao=c1-manual
+[OK] R2b - TLS da replica b validado pela CA e pelo nome/IP do certificado  TLSv1.3
+[OK] R3 - CA publicada em /gw/ca.crt = CA usada na verificacao  SHA256 C2:3F:95:06:36:83:8C:13...
+[OK] R4a - replica a: 20 GET /v1/eco, todas 200, divididas entre as 2 instancias  instancias=['9101', '9102'] status=[200]
+[OK] R4b - replica b: 20 GET /v1/eco, todas 200, divididas entre as 2 instancias  instancias=['9101', '9102'] status=[200]
+[OK] R5 - X-Request-Id unico por requisicao, igual no cliente e na API  ex.: ef4f84b842ef5ad3f2b92abd43ec88d5
+[OK] R6 - gateway remove X-Api-Key antes de repassar a API  API recebeu: accept-encoding, host, x-forwarded-for, x-gw-replica, x-request-id
+[OK] R7 - GET /v1/servicos devolve o estado dos servicos  {"named": "active", "kea-dhcp4-server": "active", "postfix": "active", "dovecot": "active", "vsftpd": "active", "ssh": "active", "apache2": "active", "console-n2": "active"}
+[OK] R8a - replica a: rota desconhecida -> 404 JSON  {"erro":"rota_inexistente"}
+[OK] R8b - replica b: rota desconhecida -> 404 JSON  {"erro":"rota_inexistente"}
+[OK] R9 - POST em /v1 -> 405 JSON  {"erro":"metodo_nao_permitido"}
+[OK] R10 - atraso controlado respeitado (50 ms) e fora da faixa recusado (400)  latencia=53.7 ms; atraso 999 -> HTTP 400
+[OK] R11 - portas 9101/9102 da API inacessiveis em 192.168.100.10 (so 127.0.0.1)  abertas=[]
+[OK] R12 - requisicao registrada no log JSON da replica a (com tempos do gateway e da API)  {"t":"2026-12-06T12:17:11-03:00","replica":"a","rid":"ef4f84b842ef5ad3f2b92abd43ec88d5","ip":"192.168.100.10","met":"GET","uri":"/v1/eco","st":200,"rt":0.000,"urt":"0.001","ups":"127.0.0.1:9102","bytes":220}
+   parando console-gw-api@9102 (33d95e58)
+[OK] R13 - com a instancia 9102 parada, 20/20 respostas 200 vindas da 9101  status=[200] instancias=['9101']
+[OK] R13b - instancia 9102 religada volta ao balanceamento  instancias=['9101', '9102']
+   parando a replica b (console-gw@b)
+[OK] R14 - com a replica b parada, a replica a continua atendendo  b_fora=True a_200=True
+[OK] R14b - replica b religada volta a responder
+
+RESULTADO : 20 de 20 verificacoes OK
