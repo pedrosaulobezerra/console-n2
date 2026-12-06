@@ -1,0 +1,376 @@
+<script>
+(function () {
+    const PAPEL = {{ user.role|tojson }};
+    const EU = {{ user.id|tojson }};
+    const ADMIN = PAPEL === 'Admin';
+    const PODE_ALTERAR = ADMIN || PAPEL === 'Operador';
+    const ESTADO = {
+        solicitada: ['Solicitada', 'bg-info text-dark'], em_criacao: ['Em criação', 'bg-primary'],
+        iniciando: ['Iniciando', 'bg-primary'], disponivel: ['Disponível', 'bg-success'],
+        desligada: ['Desligada', 'bg-secondary'], falha: ['Falha', 'bg-danger'],
+        em_exclusao: ['Em exclusão', 'bg-warning text-dark'], excluida: ['Excluída', 'bg-light text-dark border'],
+        desconhecido: ['Desconhecido', 'bg-warning text-dark']
+    };
+    const ETAPA = {
+        clonar: 'clonando a imagem', ligar: 'ligando a VM', aguardando_ip: 'aguardando IP no Kea',
+        personalizando: 'personalizando (hostname e senha)', aguardando_rdp: 'aguardando a porta 3389'
+    };
+    const TAREFA = {
+        solicitada: ['Solicitada', 'bg-info text-dark'], executando: ['Em execução', 'bg-primary'],
+        concluida: ['Concluída', 'bg-success'], falhou: ['Falha', 'bg-danger'],
+        cancelada: ['Cancelada', 'bg-secondary'], desconhecido: ['Desconhecido', 'bg-warning text-dark']
+    };
+    const TIPO = { criar: 'Criar', ligar: 'Ligar', desligar: 'Desligar', excluir: 'Excluir', senha: 'Nova senha' };
+    const $ = (id) => document.getElementById(id);
+    const secao = $('sec-lab');
+    if (!secao) { return; }
+    let falhas = 0;
+    let timer = null;
+    let ciclo = 0;
+    let perfis = [];
+    let senhaAtual = null;
+
+    function el(tag, props, ...filhos) {
+        const e = document.createElement(tag);
+        Object.entries(props || {}).forEach(([k, v]) => {
+            if (k === 'className') { e.className = v; } else { e.setAttribute(k, v); }
+        });
+        filhos.forEach((f) => e.append(f));
+        return e;
+    }
+    const celula = (t) => el('td', {}, t == null ? '' : String(t));
+    const vazio = (t, n) => el('tr', {}, el('td', { colspan: n, className: 'text-muted' }, t));
+    const quando = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR') : '');
+    const chave = () => 'aba-lab-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+    const gib = (mb) => (mb / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' GiB';
+    function selo(mapa, k) {
+        const par = mapa[k] || mapa.desconhecido || [k, 'bg-secondary'];
+        return el('span', { className: 'badge ' + par[1] }, par[0]);
+    }
+    function mensagem(tipo, rotulo, texto) {
+        const classes = { sucesso: 'alert-success', erro: 'alert-danger', info: 'alert-info', aviso: 'alert-warning' };
+        $('labAviso').replaceChildren(
+            el('div', { className: 'alert ' + classes[tipo] + ' mb-3', role: 'status' }, el('strong', {}, rotulo + ': '), texto));
+    }
+    function textoErro(corpo, status) {
+        return (corpo && (corpo.mensagem || corpo.error)) || ('HTTP ' + status);
+    }
+
+    async function api(metodo, caminho, corpo, idem) {
+        const opts = { method: metodo, headers: {} };
+        if (corpo !== undefined) {
+            opts.headers['Content-Type'] = 'application/json';
+            opts.body = JSON.stringify(corpo);
+        }
+        if (idem) { opts.headers['Idempotency-Key'] = idem; }
+        const r = await fetch(caminho, opts);
+        if (r.redirected || r.status === 401) {  // sessao expirada: volta ao login sem repetir a acao
+            window.location.href = '/login';
+            throw new Error('sessao');
+        }
+        let dados = {};
+        try { dados = await r.json(); } catch (e) { dados = { mensagem: 'Resposta inesperada do servidor (HTTP ' + r.status + ').' }; }
+        return { status: r.status, corpo: dados };
+    }
+
+    // ---------- estado do agente e do worker ----------
+    async function carregarStatus() {
+        try {
+            const { status, corpo } = await api('GET', '/api/lab/status');
+            if (status !== 200) { throw new Error('http'); }
+            const ag = corpo.agente;
+            $('labAgente').textContent = ag.alcancavel ? 'Agente do host: acessível (v' + ag.versao + ')' : 'Agente do host: inacessível (' + (ag.erro || '?') + ')';
+            $('labAgente').className = 'badge ' + (ag.alcancavel ? 'bg-success' : 'bg-danger');
+            const w = corpo.worker;
+            const atrasado = corpo.worker_ultimo_ciclo_s != null && corpo.worker_ultimo_ciclo_s > 30;
+            $('labWorker').textContent = 'Worker: ' + w + (atrasado ? ' (sem ciclo há ' + Math.round(corpo.worker_ultimo_ciclo_s) + ' s)' : '');
+            $('labWorker').className = 'badge ' + (w === 'ativo' && !atrasado ? 'bg-success' : 'bg-warning text-dark');
+            const rec = corpo.reconciliacao;
+            if (rec) {
+                $('labReconc').textContent = 'Última reconciliação banco × host: ' + quando(rec.executada_em)
+                    + (rec.erro ? ' — erro: ' + rec.erro : ' — ' + rec.divergencias.length + ' divergência(s)'
+                        + (rec.divergencias.length ? ': ' + rec.divergencias.map((d) => d.instancia + ' (' + d.divergencia + ')').join('; ') : ''));
+                mostrarOrfas(rec.orfas || []);
+            } else {
+                $('labReconc').textContent = 'Reconciliação ainda não executada.';
+            }
+        } catch (e) {
+            if (e.message === 'sessao') { return; }
+            $('labAgente').textContent = 'Console: sem resposta';
+            $('labAgente').className = 'badge bg-warning text-dark';
+        }
+    }
+
+    function mostrarOrfas(orfas) {
+        const alvo = $('labOrfas');
+        if (!orfas.length) { alvo.replaceChildren(); return; }
+        const itens = orfas.map((o) => {
+            const span = el('span', { className: 'me-2' }, el('code', {}, o.nome), ' (' + o.estado + ')');
+            if (ADMIN) {
+                const b = el('button', { type: 'button', className: 'btn btn-outline-danger btn-sm py-0 ms-1' }, 'Remover');
+                b.addEventListener('click', () => pedirConfirmacao('Remover a VM órfã ' + o.nome,
+                    'a VM (ou a pasta) ' + o.nome + ' é apagada no host Windows. Ela não pertence a nenhuma instância do console.',
+                    () => api('DELETE', '/api/lab/orphans/' + encodeURIComponent(o.nome))));
+                span.append(b);
+            }
+            return span;
+        });
+        alvo.replaceChildren(el('span', { className: 'text-warning-emphasis' }, 'No host sem dono no console: '), ...itens);
+    }
+
+    // ---------- capacidade ----------
+    async function carregarCapacidade() {
+        try {
+            const { status, corpo } = await api('GET', '/api/lab/capacity');
+            if (status !== 200) { throw new Error('http'); }
+            falhas = 0;
+            $('labDesatualizado').classList.add('d-none');
+            const c = corpo.capacidade; const r = corpo.reservado;
+            $('labReservado').textContent = r.instancias + ' de ' + c.instancias + ' instâncias · ' + r.vcpus + ' de ' + c.vcpus
+                + ' vCPU · ' + gib(r.memoria_mb) + ' de ' + gib(c.memoria_mb);
+            $('labReservadoBarra').style.width = Math.min(100, Math.round(100 * r.memoria_mb / Math.max(1, c.memoria_mb))) + '%';
+            const k = corpo.consumido;
+            if (k) {
+                $('labConsumido').textContent = 'RAM livre ' + gib(k.ram_livre_mb) + ' de ' + gib(k.ram_total_mb) + ' (' + k.ram_uso_pct + '% em uso)'
+                    + ' · CPU ' + k.cpu_uso_pct + '% · Disco livre ' + k.disco_livre_gb + ' GB · Ligadas: '
+                    + (k.instancias_ligadas.length ? k.instancias_ligadas.join(', ') + ' (' + gib(k.memoria_instancias_ligadas_mb) + ')' : 'nenhuma');
+                $('labColeta').textContent = 'Coletado às ' + new Date(k.coletado_em).toLocaleTimeString('pt-BR')
+                    + '. Origem: ' + ((k.origem && k.origem.host) || '?') + ' (' + ((k.origem && k.origem.fonte) || '') + ').';
+            } else {
+                $('labConsumido').textContent = 'Indisponível: o agente não respondeu (' + (corpo.erro_agente || '?') + ').';
+                $('labColeta').textContent = 'Nenhum número é estimado quando o host não responde.';
+            }
+            const q = corpo.cota; const u = corpo.uso_usuario;
+            $('labCota').textContent = u.instancias + ' de ' + q.max_instancias + ' instância(s) · ' + u.vcpus + ' de ' + q.max_vcpus
+                + ' vCPU · ' + gib(u.memoria_mb) + ' de ' + gib(q.max_memoria_mb) + (q.padrao ? ' (cota padrão)' : '');
+        } catch (e) {
+            if (e.message === 'sessao') { return; }
+            falhas += 1;
+            if (falhas >= 3) { $('labDesatualizado').classList.remove('d-none'); }
+        }
+    }
+
+    // ---------- catalogo ----------
+    async function carregarCatalogo() {
+        try {
+            const { status, corpo } = await api('GET', '/api/lab/catalog');
+            if (status !== 200) { return; }
+            perfis = corpo.perfis;
+            $('labImagem').replaceChildren(...corpo.imagens.map((i) => el('option', { value: i.codigo }, i.codigo + ' — ' + (i.descricao || i.versao))));
+            $('labPerfil').replaceChildren(...perfis.map((p) => el('option', { value: p.nome }, p.nome + ' (' + p.vcpus + ' vCPU, ' + gib(p.memoria_mb) + ')')));
+            const i = corpo.imagens[0];
+            if (i) {
+                const h = i.no_host;
+                $('labImagemInfo').textContent = 'Versão: ' + i.versao + ' · Disco base SHA-256 ' + (i.sha256_disco || '').slice(0, 16) + '… · No host: '
+                    + (h ? (h.existe && h.snapshot_presente ? 'imagem e snapshot presentes' : 'ATENÇÃO: imagem ou snapshot ausente') : 'não verificado (agente inacessível)');
+            }
+        } catch (e) { /* sessao ou rede: o polling tenta de novo */ }
+    }
+
+    // ---------- instancias ----------
+    function acoes(i) {
+        const td = el('td', {});
+        const dono = i.dono_id === EU;
+        const botao = (rotulo, cls, fn) => {
+            const b = el('button', { type: 'button', className: 'btn btn-sm py-0 me-1 mb-1 ' + cls }, rotulo);
+            b.addEventListener('click', fn);
+            td.append(b);
+        };
+        if (i.estado === 'disponivel' && dono) { botao('Conectar', 'btn-success', () => mostrarConexao(i)); }
+        if (!PODE_ALTERAR) { return td; }
+        const alvo = i.nome + ' (' + i.perfil + ')';
+        if (i.estado === 'disponivel' || i.estado === 'iniciando') {
+            botao('Desligar', 'btn-outline-secondary', () => pedirConfirmacao('Desligar ' + alvo,
+                'desligamento pelo ACPI; se o sistema não desligar em 60 s, a VM é cortada. Sessões RDP abertas caem e o trabalho não salvo se perde. A reserva continua.',
+                () => api('POST', '/api/lab/instances/' + i.id + '/stop', undefined, chave())));
+        }
+        if (i.estado === 'desligada') {
+            botao('Ligar', 'btn-outline-primary', () => pedirConfirmacao('Ligar ' + alvo,
+                'a VM liga no host e só fica Disponível depois de receber IP e responder na porta 3389 (1 a 3 min). A senha continua a mesma.',
+                () => api('POST', '/api/lab/instances/' + i.id + '/start', undefined, chave())));
+        }
+        if (i.estado === 'disponivel' && dono) {
+            botao('Nova senha', 'btn-outline-secondary', () => pedirConfirmacao('Gerar nova senha para ' + alvo,
+                'a senha antiga deixa de valer e o serviço de desktop remoto (xrdp) reinicia: sessões RDP abertas caem.',
+                () => api('POST', '/api/lab/instances/' + i.id + '/password', undefined, chave())));
+        }
+        if (!['em_exclusao', 'excluida'].includes(i.estado)) {
+            botao('Excluir', 'btn-outline-danger', () => pedirConfirmacao('Excluir ' + alvo,
+                'a VM e o disco dela são apagados no host (não tem volta). A capacidade reservada (' + i.vcpus + ' vCPU, ' + gib(i.memoria_mb) + ') é liberada.',
+                () => api('DELETE', '/api/lab/instances/' + i.id, undefined, chave())));
+        }
+        return td;
+    }
+
+    function linhaEstado(i) {
+        const td = el('td', {}, selo(ESTADO, i.estado));
+        if (i.etapa && ['em_criacao', 'iniciando'].includes(i.estado)) {
+            td.append(el('div', { className: 'small text-muted' }, ETAPA[i.etapa] || i.etapa));
+        }
+        if (i.erro && ['falha', 'em_criacao', 'iniciando', 'em_exclusao'].includes(i.estado)) {
+            td.append(el('div', { className: 'small ' + (i.estado === 'falha' ? 'text-danger' : 'text-muted') }, i.erro));
+        }
+        return td;
+    }
+
+    async function carregarInstancias() {
+        const tbody = $('labInstancias');
+        try {
+            const hist = $('labHistorico').checked ? '?historico=1' : '';
+            const { status, corpo } = await api('GET', '/api/lab/instances' + hist);
+            if (status !== 200) { tbody.replaceChildren(vazio(textoErro(corpo, status), 7)); return; }
+            if (!corpo.instancias.length) {
+                tbody.replaceChildren(vazio(PODE_ALTERAR ? 'Nenhuma instância. Use "Nova instância" acima.' : 'Nenhuma instância sua.', 7));
+                return;
+            }
+            tbody.replaceChildren(...corpo.instancias.map((i) => {
+                const tr = el('tr', {},
+                    el('td', {}, el('code', {}, i.nome || '(gerando)'), el('div', { className: 'small text-muted' }, i.imagem || '')),
+                    celula(i.perfil + ' · ' + i.vcpus + ' vCPU · ' + gib(i.memoria_mb)),
+                    linhaEstado(i),
+                    celula(i.ip ? i.ip + ':3389' : '—'));
+                if (ADMIN) { tr.append(celula(i.dono)); }
+                tr.append(celula(quando(i.criada_em)), acoes(i));
+                return tr;
+            }));
+        } catch (e) {
+            if (e.message !== 'sessao') { tbody.replaceChildren(vazio('Indisponível: não foi possível ler as instâncias.', 7)); }
+        }
+    }
+
+    async function carregarTarefas() {
+        const tbody = $('labTarefas');
+        try {
+            const { status, corpo } = await api('GET', '/api/lab/tasks');
+            if (status !== 200) { tbody.replaceChildren(vazio(textoErro(corpo, status), 7)); return; }
+            if (!corpo.tarefas.length) { tbody.replaceChildren(vazio('Nenhuma tarefa.', 7)); return; }
+            tbody.replaceChildren(...corpo.tarefas.slice(0, 15).map((t) => el('tr', {},
+                celula('#' + t.id), celula('#' + t.instancia_id), celula(TIPO[t.tipo] || t.tipo),
+                el('td', {}, selo(TAREFA, t.estado)), celula(t.usuario + (t.origem !== 'api' ? ' (' + t.origem + ')' : '')),
+                celula(quando(t.criada_em)), celula(t.mensagem || ''))));
+        } catch (e) {
+            if (e.message !== 'sessao') { tbody.replaceChildren(vazio('Indisponível.', 7)); }
+        }
+    }
+
+    // ---------- dados de conexao (so o dono, so em disponivel) ----------
+    function esconderSenha() {
+        senhaAtual = null;
+        $('labCxSenha').textContent = '••••••••••••';
+        $('labCxMostrar').textContent = 'Mostrar';
+    }
+    async function mostrarConexao(i) {
+        const { status, corpo } = await api('GET', '/api/lab/instances/' + i.id + '/connection');
+        if (status !== 200) { mensagem('erro', 'Conexão indisponível', textoErro(corpo, status)); return; }
+        esconderSenha();
+        senhaAtual = corpo.senha;
+        $('labConexaoNome').textContent = corpo.nome;
+        $('labCxProto').textContent = corpo.protocolo.toUpperCase() + ' (porta ' + corpo.porta + ')';
+        $('labCxHost').textContent = corpo.host + ':' + corpo.porta;
+        $('labCxUser').textContent = corpo.usuario;
+        $('labCxVerif').textContent = 'porta 3389 respondeu em ' + quando(corpo.verificado_em);
+        $('labConexaoCard').classList.remove('d-none');
+        $('labConexaoCard').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    $('labCxMostrar').addEventListener('click', () => {
+        if (!senhaAtual) { return; }
+        const oculta = $('labCxMostrar').textContent === 'Mostrar';
+        $('labCxSenha').textContent = oculta ? senhaAtual : '••••••••••••';
+        $('labCxMostrar').textContent = oculta ? 'Ocultar' : 'Mostrar';
+    });
+    $('labCxCopiar').addEventListener('click', async () => {
+        if (!senhaAtual) { return; }
+        try {
+            await navigator.clipboard.writeText(senhaAtual);
+            $('labCxCopiar').textContent = 'Copiada';
+        } catch (e) {  // http sem contexto seguro: mostra para selecionar e copiar
+            $('labCxSenha').textContent = senhaAtual;
+            $('labCxMostrar').textContent = 'Ocultar';
+            $('labCxCopiar').textContent = 'Selecione e copie';
+        }
+        setTimeout(() => { $('labCxCopiar').textContent = 'Copiar'; }, 3000);
+    });
+    $('labConexaoFechar').addEventListener('click', () => { esconderSenha(); $('labConexaoCard').classList.add('d-none'); });
+
+    // ---------- confirmacao e execucao ----------
+    function pedirConfirmacao(titulo, consequencia, acao) {
+        const ok = el('button', { type: 'button', className: 'btn btn-warning btn-sm me-2' }, 'Confirmar');
+        const cancelar = el('button', { type: 'button', className: 'btn btn-outline-secondary btn-sm' }, 'Cancelar');
+        ok.addEventListener('click', () => executar(titulo, acao));
+        cancelar.addEventListener('click', () => $('labAviso').replaceChildren());
+        $('labAviso').replaceChildren(el('div', { className: 'alert alert-warning mb-3', role: 'alertdialog', 'aria-label': 'Confirmação da ação' },
+            el('div', {}, el('strong', {}, 'Confirmar: '), titulo),
+            el('div', {}, 'Host: Windows (VirtualBox, agente 192.168.56.1) · Rede: lab 192.168.100.0/24'),
+            el('div', { className: 'mb-2' }, 'Consequência: ' + consequencia),
+            ok, cancelar));
+        ok.focus();
+    }
+
+    async function executar(titulo, acao) {
+        mensagem('info', 'Ação enviada', titulo + ' — registrando a tarefa…');
+        let r;
+        try {
+            r = await acao();
+        } catch (e) {
+            if (e.message !== 'sessao') { mensagem('erro', 'Falha', 'Não foi possível contatar o console.'); }
+            return;
+        }
+        if (r.status === 202 || r.status === 200) {
+            const t = r.corpo.tarefa;
+            const extra = r.corpo.repeticao ? ' (repetição: a tarefa já existia)' : '';
+            if (t) {
+                mensagem('sucesso', 'Tarefa #' + t.id + ' registrada', titulo + extra + '. Acompanhe o estado na tabela; ela atualiza a cada 5 s.');
+            } else {
+                mensagem('sucesso', 'Concluído', titulo + extra + '.');
+            }
+        } else {
+            mensagem('erro', 'Recusado (HTTP ' + r.status + ')', textoErro(r.corpo, r.status));
+        }
+        recarregar();
+    }
+
+    // ---------- eventos ----------
+    $('labForm').addEventListener('submit', (ev) => {
+        ev.preventDefault();
+        if (!PODE_ALTERAR) { return; }
+        const perfil = $('labPerfil').value;
+        const imagem = $('labImagem').value;
+        const p = perfis.find((x) => x.nome === perfil);
+        if (!p || !imagem) { mensagem('erro', 'Entrada inválida', 'Escolha imagem e perfil.'); return; }
+        const idem = chave();  // a mesma chave e reenviada se o usuario confirmar duas vezes
+        pedirConfirmacao('Solicitar instância ' + perfil + ' de ' + imagem,
+            'reserva ' + p.vcpus + ' vCPU e ' + gib(p.memoria_mb) + ' da sua cota e da capacidade do host; cria um clone linkado no host, liga, personaliza e verifica o desktop (2 a 4 min).',
+            () => api('POST', '/api/lab/instances', { perfil: perfil, imagem: imagem }, idem));
+    });
+    $('labAtualizar').addEventListener('click', () => recarregar(true));
+    $('labHistorico').addEventListener('change', carregarInstancias);
+    $('labReconciliar').addEventListener('click', async () => {
+        mensagem('info', 'Reconciliação', 'comparando o banco com as VMs do host…');
+        const { status, corpo } = await api('POST', '/api/lab/reconcile');
+        if (status !== 200) { mensagem('erro', 'Recusado', textoErro(corpo, status)); return; }
+        mensagem(corpo.erro ? 'erro' : 'sucesso', 'Reconciliação', corpo.erro ? corpo.erro
+            : corpo.divergencias.length + ' divergência(s) corrigida(s), ' + corpo.orfas.length + ' VM(s) órfã(s) no host.');
+        recarregar(true);
+    });
+
+    if (!PODE_ALTERAR) { $('labCriarCard').classList.add('d-none'); }
+    if (ADMIN) { $('labReconciliar').classList.remove('d-none'); } else { $('labColDono').classList.add('d-none'); }
+    $('labTituloLista').textContent = ADMIN ? 'Instâncias (todas)' : 'Minhas instâncias';
+
+    function recarregar(tudo) {
+        carregarInstancias(); carregarCapacidade(); carregarTarefas();
+        if (tudo || ciclo % 3 === 0) { carregarStatus(); }
+    }
+    function abrir() {
+        carregarCatalogo();
+        recarregar(true);
+        if (!timer) {
+            timer = setInterval(() => {
+                if (!secao.classList.contains('d-none')) { ciclo += 1; recarregar(false); }
+            }, 5000);
+        }
+    }
+    const link = document.querySelector('a[href="#sec-lab"]');
+    if (link) { link.addEventListener('click', abrir); }
+})();
+</script>

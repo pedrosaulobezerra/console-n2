@@ -22,7 +22,7 @@
         }
 
         /* Layout com Sidebar Fixo */
-        .wrapper { display: flex; width: 100vw; min-height: 100vh; }
+        .wrapper { display: flex; width: 100%; min-height: 100vh; }
         .sidebar {
             width: 260px;
             background-color: var(--sidebar-bg);
@@ -31,7 +31,7 @@
             display: flex;
             flex-direction: column;
         }
-        .content { flex-grow: 1; display: flex; flex-direction: column; }
+        .content { flex-grow: 1; min-width: 0; display: flex; flex-direction: column; }
 
         /* Marca IFCE */
         .brand-box {
@@ -133,6 +133,7 @@
             <li><a href="#sec-logs" class="nav-link" onclick="switchTab('sec-logs', this)">Logs técnicos</a></li>
             <li><a href="#sec-dns" class="nav-link" onclick="switchTab('sec-dns', this)">DNS</a></li>
             <li><a href="#sec-dhcp" class="nav-link" onclick="switchTab('sec-dhcp', this)">DHCP</a></li>
+            <li><a href="#sec-lab" class="nav-link" onclick="switchTab('sec-lab', this)">Laboratórios</a></li>
             <li><a href="#" class="nav-link disabled text-muted">Auditoria <span class="badge badge-parte2 ms-auto">Parte 2</span></a></li>
             <li><a href="#" class="nav-link disabled text-muted">Novos serviços <span class="badge badge-parte2 ms-auto">Parte 2</span></a></li>
         </ul>
@@ -311,6 +312,7 @@
             <!-- SECÇÃO 5: LOGS -->
             {% include '_dns_section.html' %}
             {% include '_dhcp_section.html' %}
+            {% include '_lab_section.html' %}
             <div id="sec-logs" class="tab-section d-none">
                 <h4 class="fw-bold mb-3">Logs Técnicos do Sistema</h4>
                 <div class="card-custom mb-4">
@@ -476,5 +478,6 @@
 <script src="{{ url_for('static', filename='js/filelist.js') }}"></script>
 {% include '_dns_script.html' %}
 {% include '_dhcp_script.html' %}
+{% include '_lab_script.html' %}
 </body>
 </html>

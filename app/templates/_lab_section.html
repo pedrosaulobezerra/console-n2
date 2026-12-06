@@ -1,0 +1,123 @@
+<div id="sec-lab" class="tab-section d-none">
+    <h4 class="mb-1">Laboratórios Virtuais</h4>
+    <p class="text-muted small mb-3">
+        Host: <strong>Windows • VirtualBox</strong> (agente em <code>192.168.56.1:8765</code>) &middot;
+        Rede das instâncias: <code>lab</code> (192.168.100.0/24, IP pelo Kea) &middot; Acesso: <strong>RDP (porta 3389)</strong>
+        a partir do cliente Ubuntu
+    </p>
+
+    <div class="card mb-3">
+        <div class="card-body">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <span id="labAgente" class="badge bg-secondary">Carregando…</span>
+                <span id="labWorker" class="badge bg-secondary">Worker: …</span>
+                <span id="labDesatualizado" class="badge bg-warning text-dark d-none">Dados desatualizados: 3 ciclos sem resposta</span>
+                <button type="button" id="labReconciliar" class="btn btn-outline-secondary btn-sm ms-auto d-none">Reconciliar agora</button>
+                <button type="button" id="labAtualizar" class="btn btn-outline-secondary btn-sm">Atualizar</button>
+            </div>
+            <div id="labReconc" class="small mt-2"></div>
+            <div id="labOrfas" class="small mt-1"></div>
+        </div>
+    </div>
+
+    <div id="labAviso" aria-live="polite"></div>
+
+    <div class="card mb-3">
+        <div class="card-header"><strong>Capacidade do host</strong> <span class="small text-muted">— reservado (banco do console) × consumido (medido no host)</span></div>
+        <div class="card-body">
+            <div class="row g-3 small">
+                <div class="col-md-4">
+                    <div class="fw-semibold mb-1">Reservado</div>
+                    <div id="labReservado">—</div>
+                    <div class="progress mt-1" style="height: 6px;" title="Memória reservada"><div id="labReservadoBarra" class="progress-bar" style="width: 0%"></div></div>
+                </div>
+                <div class="col-md-4">
+                    <div class="fw-semibold mb-1">Consumido no host</div>
+                    <div id="labConsumido">—</div>
+                    <div id="labColeta" class="text-muted"></div>
+                </div>
+                <div class="col-md-4">
+                    <div class="fw-semibold mb-1">Sua cota</div>
+                    <div id="labCota">—</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card mb-3" id="labCriarCard">
+        <div class="card-header"><strong>Nova instância</strong></div>
+        <div class="card-body">
+            <form id="labForm" autocomplete="off" novalidate>
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-5">
+                        <label for="labImagem" class="form-label small mb-0">Imagem</label>
+                        <select id="labImagem" class="form-select form-select-sm"></select>
+                    </div>
+                    <div class="col-md-4">
+                        <label for="labPerfil" class="form-label small mb-0">Perfil</label>
+                        <select id="labPerfil" class="form-select form-select-sm"></select>
+                    </div>
+                    <div class="col-md-3">
+                        <button type="submit" id="labCriar" class="btn btn-primary btn-sm">Solicitar instância</button>
+                    </div>
+                </div>
+                <div id="labImagemInfo" class="form-text"></div>
+                <div class="form-text">A capacidade é <strong>reservada</strong> na solicitação e só é liberada quando a instância é excluída.
+                    A instância só aparece como <strong>Disponível</strong> depois que o desktop responde na porta 3389 (ligada não é pronta).</div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header d-flex flex-wrap align-items-center gap-2">
+            <strong id="labTituloLista">Instâncias</strong>
+            <div class="form-check form-check-inline ms-auto mb-0 small">
+                <input class="form-check-input" type="checkbox" id="labHistorico">
+                <label class="form-check-label" for="labHistorico">Mostrar excluídas</label>
+            </div>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead><tr><th>Instância</th><th>Perfil</th><th>Estado</th><th>Endereço</th><th id="labColDono">Dono</th><th>Criada</th><th>Ações</th></tr></thead>
+                <tbody id="labInstancias"></tbody>
+            </table>
+        </div>
+        <div class="card-body border-top small text-muted">
+            <strong>Estados:</strong> Solicitada → Em criação (clone linkado da imagem) → Iniciando (ligar, aguardar IP no Kea,
+            personalizar, aguardar a porta 3389) → Disponível ⇄ Desligada. Falha guarda o motivo; Em exclusão → Excluída libera a reserva.
+        </div>
+    </div>
+
+    <div class="card mb-3 d-none" id="labConexaoCard">
+        <div class="card-header d-flex align-items-center gap-2">
+            <strong>Dados de conexão</strong> <span id="labConexaoNome" class="small text-muted"></span>
+            <button type="button" id="labConexaoFechar" class="btn btn-outline-secondary btn-sm ms-auto">Fechar</button>
+        </div>
+        <div class="card-body small">
+            <dl class="row mb-2">
+                <dt class="col-sm-3">Protocolo</dt><dd class="col-sm-9" id="labCxProto"></dd>
+                <dt class="col-sm-3">Endereço</dt><dd class="col-sm-9"><code id="labCxHost"></code></dd>
+                <dt class="col-sm-3">Usuário</dt><dd class="col-sm-9"><code id="labCxUser"></code></dd>
+                <dt class="col-sm-3">Senha</dt>
+                <dd class="col-sm-9">
+                    <code id="labCxSenha" class="me-2">••••••••••••</code>
+                    <button type="button" id="labCxMostrar" class="btn btn-outline-secondary btn-sm py-0">Mostrar</button>
+                    <button type="button" id="labCxCopiar" class="btn btn-outline-secondary btn-sm py-0">Copiar</button>
+                </dd>
+                <dt class="col-sm-3">Verificado</dt><dd class="col-sm-9" id="labCxVerif"></dd>
+            </dl>
+            <div class="text-muted">No cliente Ubuntu: Remmina → protocolo RDP → endereço acima. Prefira copiar e colar a senha.
+                A leitura destes dados fica registrada na auditoria.</div>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header"><strong>Últimas tarefas do laboratório</strong></div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead><tr><th>Tarefa</th><th>Instância</th><th>Tipo</th><th>Estado</th><th>Solicitante</th><th>Criada</th><th>Resultado</th></tr></thead>
+                <tbody id="labTarefas"></tbody>
+            </table>
+        </div>
+    </div>
+</div>

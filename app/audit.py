@@ -14,9 +14,9 @@ from app.models import AuditEvent, agora
 
 audit_bp = Blueprint("audit", __name__)
 
-IGNORAR_EXATOS = {"/api/metrics", "/api/dns/status", "/api/dhcp/status", "/api/dhcp/leases"}  # polling frequente do painel
+IGNORAR_EXATOS = {"/api/metrics", "/api/dns/status", "/api/dhcp/status", "/api/dhcp/leases", "/api/lab/status", "/api/lab/capacity"}  # polling frequente do painel
 GET_AUDITADOS = ("/api/audit", "/api/ftp/download", "/api/ftp/verify", "/api/mailbox/message",
-                 "/api/dns", "/api/dhcp", "/api/labs")
+                 "/api/dns", "/api/dhcp", "/api/labs", "/api/lab/instances/")
 LIMITE_FALHAS = 5
 JANELA = timedelta(minutes=10)
 SENSIVEL = re.compile(r"pass|senha|token|secret|key|chave", re.I)
