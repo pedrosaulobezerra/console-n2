@@ -1,0 +1,122 @@
+<div id="sec-dhcp" class="tab-section d-none">
+    <h4 class="mb-1">DHCP</h4>
+    <p class="text-muted small mb-3">
+        Servidor: <strong>Debian • 192.168.100.10</strong> &middot; Serviço: <strong>kea-dhcp4-server (Kea DHCPv4)</strong>
+        &middot; Interface: <code>enp0s8</code> (rede interna do laboratório) &middot; Sub-rede: <code>192.168.100.0/24</code>
+    </p>
+
+    <div class="card mb-3">
+        <div class="card-body">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <span id="dhcpEstado" class="badge bg-secondary">Carregando…</span>
+                <span id="dhcpDesatualizado" class="badge bg-warning text-dark d-none">Dados desatualizados: 3 ciclos sem resposta</span>
+                <button type="button" id="dhcpAtualizar" class="btn btn-outline-secondary btn-sm ms-auto">Atualizar</button>
+            </div>
+            <div id="dhcpUdp" class="small mt-2"></div>
+            <div id="dhcpRede" class="small mt-1"></div>
+            <div id="dhcpVersao" class="small mt-1"></div>
+            <div id="dhcpColeta" class="small text-muted mt-1"></div>
+        </div>
+    </div>
+
+    <div id="dhcpAviso" aria-live="polite"></div>
+
+    <div class="card mb-3">
+        <div class="card-header d-flex flex-wrap align-items-center gap-2">
+            <strong>Concessões</strong>
+            <span id="dhcpServidorDhcp" class="small text-muted ms-auto"></span>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead><tr><th>Endereço</th><th>MAC</th><th>Hostname</th><th>Situação</th><th>Restante</th><th>Expira em</th><th>Tipo</th></tr></thead>
+                <tbody id="dhcpConcessoes"></tbody>
+            </table>
+        </div>
+        <div class="card-body border-top small text-muted">
+            <strong>Reserva, concessão e renovação:</strong> a <em>reserva</em> é a regra permanente (MAC → endereço) e fica na configuração;
+            a <em>concessão</em> é o empréstimo temporário que o cliente recebeu; a <em>renovação</em> é o cliente pedir a continuidade dele.
+            Remover ou alterar uma reserva <strong>não revoga</strong> a concessão ativa: o cliente só muda de endereço ao renovar ou depois que ela expirar.
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header"><strong>Reservas</strong></div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead><tr><th>MAC</th><th>Endereço</th><th>Hostname</th><th>Ações</th></tr></thead>
+                <tbody id="dhcpReservas"></tbody>
+            </table>
+        </div>
+        <div id="dhcpFormCard" class="card-body border-top">
+            <form id="dhcpForm" autocomplete="off" novalidate>
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-3">
+                        <label for="dhcpMac" class="form-label small mb-0">MAC</label>
+                        <input id="dhcpMac" class="form-control form-control-sm" placeholder="08:00:27:aa:bb:cc" required>
+                    </div>
+                    <div class="col-md-3">
+                        <label for="dhcpIp" class="form-label small mb-0">Endereço IPv4</label>
+                        <input id="dhcpIp" class="form-control form-control-sm" placeholder="192.168.100.30" required>
+                    </div>
+                    <div class="col-md-3">
+                        <label for="dhcpHost" class="form-label small mb-0">Hostname (opcional)</label>
+                        <input id="dhcpHost" class="form-control form-control-sm">
+                    </div>
+                    <div class="col-md-3 d-flex gap-2">
+                        <button type="submit" id="dhcpSalvar" class="btn btn-primary btn-sm">Criar reserva</button>
+                        <button type="button" id="dhcpCancelar" class="btn btn-outline-secondary btn-sm d-none">Cancelar edição</button>
+                    </div>
+                </div>
+                <div class="form-text">O endereço deve estar na sub-rede, <strong>fora da faixa dinâmica</strong> (192.168.100.100 a 150) e fora da infraestrutura (192.168.100.10). O MAC não pode ser de grupo (multicast/broadcast).</div>
+            </form>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header d-flex align-items-center gap-2">
+            <strong>Configuração aplicada</strong>
+            <button type="button" id="dhcpVerConfig" class="btn btn-outline-secondary btn-sm ms-auto">Mostrar</button>
+        </div>
+        <div class="card-body d-none" id="dhcpConfigCorpo">
+            <div id="dhcpConfigResumo" class="small text-muted mb-2"></div>
+            <pre id="dhcpConfig" class="small bg-light border rounded p-2 mb-0" style="max-height: 600px; overflow: auto;"></pre>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header"><strong>Versões da configuração</strong></div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead><tr><th>Versão</th><th>Quando</th><th>Por</th><th>Nota</th><th>Ações</th></tr></thead>
+                <tbody id="dhcpVersoes"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header d-flex flex-wrap align-items-center gap-2">
+            <strong>Log do Kea</strong>
+            <label for="dhcpLogFiltro" class="ms-auto small text-muted mb-0">Filtro</label>
+            <input id="dhcpLogFiltro" class="form-control form-control-sm w-auto" placeholder="ex.: DHCPACK">
+            <button type="button" id="dhcpLogBuscar" class="btn btn-outline-primary btn-sm">Buscar</button>
+        </div>
+        <div class="card-body">
+            <pre id="dhcpLog" class="small bg-light border rounded p-2" style="max-height: 500px; overflow: auto;" aria-live="polite"></pre>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <button type="button" id="dhcpLogNovas" class="btn btn-outline-secondary btn-sm">Mais recentes</button>
+                <button type="button" id="dhcpLogAntigas" class="btn btn-outline-secondary btn-sm">Mais antigas</button>
+                <span id="dhcpLogInfo" class="small text-muted"></span>
+            </div>
+        </div>
+    </div>
+
+    <div class="card mb-3" id="dhcpTarefasCard">
+        <div class="card-header"><strong>Últimas tarefas de DHCP</strong></div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead><tr><th>Tarefa</th><th>Estado</th><th>Recurso</th><th>Solicitante</th><th>Criada</th><th>Resultado</th></tr></thead>
+                <tbody id="dhcpTarefas"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
