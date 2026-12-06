@@ -1,6 +1,6 @@
 # Desenho: Gateway de APIs (serviço exclusivo, incremento 4)
 
-Versão 0.4 (06/12/2026; commits 1 `d6e470e` e 2 `2ddebac` aplicados; commit 3 testado). **Aprovado pelo usuário e pelo Prof. Matias** (item 12 da lista de serviços exclusivos do enunciado: *"Autenticação e cotas globais entre réplicas; demonstrar limite compartilhado e comportamento na falha do controlador"*). A v0.2 reorganiza o desenho em torno desses três pontos. Depois do commit 1, vira `docs/gateway-api.md` no repositório e as decisões da seção 10 viram ADRs.
+Versão 1.0 (06/12/2026; commits 1 `d6e470e`, 2 `2ddebac` e 3 `2dc886e` aplicados; commit 4 com o experimento, o painel em HTTPS e esta documentação). **Aprovado pelo usuário e pelo Prof. Matias** (item 12 da lista de serviços exclusivos do enunciado: *"Autenticação e cotas globais entre réplicas; demonstrar limite compartilhado e comportamento na falha do controlador"*). As decisões da seção 10 estão detalhadas em `docs/adr/ADR-GW-01` a `07`; a ligação requisito → componente → teste → evidência → commit está em `docs/rastreabilidade-gateway.md`.
 
 ## 1. Resumo
 
@@ -176,9 +176,10 @@ Cada perfil roda 3 vezes e o relatório usa a mediana. **Critérios de parada** 
 | T-GW-08 falha do controlador | parado e travado: sem 5xx, modo degradado com taxa/2 por réplica, chave inválida continua 401; `fechado` → 503; volta ao normal | 2 |
 | T-GW-04 aplicação segura | versão nova pelo console, config inválida recusada sem derrubar, restauração, reload escalonado sem erro sob carga | 3 |
 | T-GW-05 papéis e auditoria | Leitor/Operador recebem 403 onde devem, Operador não vê clientes alheios, eventos na auditoria | 3 |
-| T-GW-06 resiliência sob carga | P5 com CSV | 4 |
-| T-GW-EXP-H1..H4 | experimento da seção 7 | 4 |
-| pytest | gerador de config, balde/cota do controlador, parser de métricas, papéis | 1 a 3 |
+| T-GW-06 resiliência sob carga | P5 com CSV: instância 9102 fora sem 5xx, volta em segundos; réplica b fora sem afetar a a; b volta e o fim fica limpo | 4 |
+| T-GW-EXP-H1..H4 | experimento da seção 7 (`gw_carga.py` no Ubuntu, `gw_experimento.py` no Debian), relatório com mediana de 3 repetições | 4 |
+| T-SEG-HTTPS | painel em HTTPS nos 2 IPs (TLS 1.2+), cabeçalhos de segurança, cookie Secure/HttpOnly/SameSite, porta 5000 fechada para a rede, `X-Forwarded-For` forjado não chega à auditoria | 4 |
+| pytest | gerador de config (com o painel), balde/cota do controlador, parser de métricas, papéis, painel HTTPS, análise do experimento | 1 a 4 |
 
 ## 10. Decisões (viram ADRs)
 
@@ -217,3 +218,16 @@ Cada perfil roda 3 vezes e o relatório usa a mediana. **Critérios de parada** 
 | **3. Console** | 10–11/12 | modelos, `/api/gw`, executor e leitor, sudoers, aba "Gateway", auditoria, instantâneo do inventário | T-GW-04, 05, pytest |
 | **4. Experimento, HTTPS e documentação** | 12–13/12 | `gw_carga.py`, perfis P0–P5, relatório H1–H4, painel atrás do HTTPS, `docs/gateway-api.md`, ADRs, rastreabilidade | T-GW-06, T-GW-EXP, T-SEG (HTTPS) |
 | — | 14–15/12 | documentação geral, README, tag, T-DEP, ensaio da apresentação | |
+
+## 14. Implementação do commit 4 (o que o experimento e o painel mudaram)
+
+**Onde roda cada perfil.** P1 e P3 (até centenas de req/s) rodam no Ubuntu com `tests/gw_carga.py`, para o gerador não disputar CPU com o gateway. P0, P2 e P4 rodam no Debian com `tests/gw_experimento.py servidor`: são taxas baixas (até 50 req/s), precisam de `sudo` no instante certo (parar/travar o controlador, trocar a política) e o P0 precisa de `127.0.0.1`. P5 é o `T-GW-06`.
+
+**Custo no servidor sem depender de relógio.** O gerador do Ubuntu deixa 6 s sem tráfego entre um passo e outro. O relatório separa os passos no log JSON das réplicas por essas pausas e liga cada bloco ao passo do resumo pela contagem de requisições. Assim o custo (`$request_time − $upstream_response_time`) e a CPU do monitor (`gw_experimento.py monitor`, lida de `/proc`) ficam por passo, mesmo que os relógios do Ubuntu e do Debian não batam.
+
+**Achado do experimento: atraso de ~40 ms (Nagle).** Nos primeiros testes, metade das respostas levava ~50 ms em vez de ~11 ms. Causa: a API (`http.server`) manda cabeçalho e corpo em duas escritas; com o algoritmo de Nagle ligado, a segunda espera o ACK atrasado do nginx na conexão keep-alive. Correção: `disable_nagle_algorithm = True` na API e no controlador. Depois disso: p95 de ~11,5 ms de 100 a 600 req/s no ambiente de teste.
+
+**Painel atrás do HTTPS.** A réplica a publica o painel em `https://192.168.56.10/` e `https://192.168.100.10/` (porta 443, mesmo certificado do gateway, que já tem os 2 IPs). O Flask passa a escutar só em `127.0.0.1:5000` (`CONSOLE_BIND` no `/etc/console-n2.env` muda isso, para voltar atrás sem mexer no código). Os cabeçalhos `X-Forwarded-*` só são aceitos quando a conexão vem do próprio servidor, e o nginx sobrescreve todos eles; assim ninguém forja o IP da auditoria nem finge HTTPS. O cookie de sessão sai com `HttpOnly` e `SameSite=Lax` sempre e com `Secure` em toda resposta por HTTPS (o `Secure` é posto no WSGI porque o Flask grava o cookie de sessão depois dos `after_request`). Os testes que rodam no próprio Debian continuam usando `http://127.0.0.1:5000`.
+
+**Fora do escopo do gateway** (seguem na lista geral de segurança do projeto): CSRF, expiração de sessão por inatividade e servidor WSGI de produção.
+

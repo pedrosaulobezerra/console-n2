@@ -1,0 +1,12 @@
+T-GW-06 - resiliencia sob carga (P5)
+Data/hora : 2026-12-06T15:44:03-03:00
+Commit    : 2dc886e   Host: servidor-debian   100 req/s (50 em a + 50 em b) por 90 s, /v1/eco?atraso_ms=10; API 9102 fora de 15 a 35 s; replica b fora de 50 a 70 s
+
+   acoes (s desde o inicio): {'api_para': 15.03, 'api_volta': 35.03, 'b_para': 50.08, 'b_volta': 70.07}
+   CSV: evidencias/exp/T-GW-06-20261206-154537.csv.gz (9000 requisicoes)
+[OK] R1 - instancia 9102 fora: nenhuma resposta 5xx, todo o trafego sai da 9101  janela 15.5-35.0 s: status={200: 1950} instancias=['9101']
+[OK] R2 - instancia 9102 de volta: recebe trafego de novo (o nginx a retira por ate 10 s depois das falhas)  primeira resposta da 9102 1.4 s depois do start
+[OK] R3 - replica b fora: a replica a continua atendendo 100% sem erro  janela 50.6-70.1 s: a status={200: 974}; b status={0: 974} (0 = conexao recusada, esperado)
+[OK] R4 - replica b de volta: responde 200 em ate 3 s e o fim da carga fica sem nenhum erro  primeiro 200 na b 0.01 s depois do start; de 75 a 90 s: status={200: 1492}
+
+RESULTADO : 4 de 4 verificacoes OK

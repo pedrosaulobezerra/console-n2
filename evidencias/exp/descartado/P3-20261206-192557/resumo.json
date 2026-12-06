@@ -1,0 +1,330 @@
+{
+ "perfil": "P3",
+ "hipotese": "H3",
+ "host": "gw.empresa.test",
+ "caminho": "/v1/eco?atraso_ms=10",
+ "gerador": {
+  "maquina": "servidor-teste",
+  "cpus": 2,
+  "processos": 2,
+  "python": "3.14.4"
+ },
+ "pausa_entre_passos_s": 6.0,
+ "passos": [
+  {
+   "rotulo": "r1-100rps",
+   "inicio": "2026-12-06T19:25:59+00:00",
+   "pedida_rps": 100,
+   "duracao_s": 60,
+   "janela_s": [
+    5.0,
+    60
+   ],
+   "enviadas": 6000,
+   "na_janela": 5500,
+   "obtida_rps": 100.0,
+   "aceitas_rps": 100.0,
+   "status": {
+    "200": 5500
+   },
+   "erro_pct": 0.0,
+   "p50_ms": 18.09,
+   "p95_ms": 59.84,
+   "p99_ms": 147.37,
+   "por_replica": {
+    "a": 2750,
+    "b": 2750
+   },
+   "por_instancia": {
+    "9101": 2750,
+    "9102": 2750
+   },
+   "degradado": 0,
+   "reenvios": 0,
+   "parada": "",
+   "valida": true,
+   "sustentavel": true,
+   "repeticao": 1
+  },
+  {
+   "rotulo": "r1-200rps",
+   "inicio": "2026-12-06T19:27:06+00:00",
+   "pedida_rps": 200,
+   "duracao_s": 60,
+   "janela_s": [
+    5.0,
+    60
+   ],
+   "enviadas": 12000,
+   "na_janela": 11000,
+   "obtida_rps": 200.0,
+   "aceitas_rps": 200.0,
+   "status": {
+    "200": 11000
+   },
+   "erro_pct": 0.0,
+   "p50_ms": 21.25,
+   "p95_ms": 67.13,
+   "p99_ms": 124.27,
+   "por_replica": {
+    "a": 5500,
+    "b": 5500
+   },
+   "por_instancia": {
+    "9101": 5500,
+    "9102": 5500
+   },
+   "degradado": 0,
+   "reenvios": 0,
+   "parada": "",
+   "valida": true,
+   "sustentavel": true,
+   "repeticao": 1
+  },
+  {
+   "rotulo": "r1-300rps",
+   "inicio": "2026-12-06T19:28:14+00:00",
+   "pedida_rps": 300,
+   "duracao_s": 60,
+   "janela_s": [
+    5.0,
+    60
+   ],
+   "enviadas": 18000,
+   "na_janela": 16500,
+   "obtida_rps": 300.0,
+   "aceitas_rps": 300.0,
+   "status": {
+    "200": 16500
+   },
+   "erro_pct": 0.0,
+   "p50_ms": 24.6,
+   "p95_ms": 108.62,
+   "p99_ms": 366.35,
+   "por_replica": {
+    "a": 8250,
+    "b": 8250
+   },
+   "por_instancia": {
+    "9101": 8250,
+    "9102": 8250
+   },
+   "degradado": 0,
+   "reenvios": 0,
+   "parada": "",
+   "valida": true,
+   "sustentavel": false,
+   "repeticao": 1
+  },
+  {
+   "rotulo": "r2-100rps",
+   "inicio": "2026-12-06T19:29:22+00:00",
+   "pedida_rps": 100,
+   "duracao_s": 60,
+   "janela_s": [
+    5.0,
+    60
+   ],
+   "enviadas": 6000,
+   "na_janela": 5500,
+   "obtida_rps": 100.0,
+   "aceitas_rps": 100.0,
+   "status": {
+    "200": 5500
+   },
+   "erro_pct": 0.0,
+   "p50_ms": 19.85,
+   "p95_ms": 70.87,
+   "p99_ms": 116.09,
+   "por_replica": {
+    "a": 2750,
+    "b": 2750
+   },
+   "por_instancia": {
+    "9101": 2750,
+    "9102": 2750
+   },
+   "degradado": 0,
+   "reenvios": 0,
+   "parada": "",
+   "valida": true,
+   "sustentavel": true,
+   "repeticao": 2
+  },
+  {
+   "rotulo": "r2-200rps",
+   "inicio": "2026-12-06T19:30:29+00:00",
+   "pedida_rps": 200,
+   "duracao_s": 60,
+   "janela_s": [
+    5.0,
+    60
+   ],
+   "enviadas": 12000,
+   "na_janela": 11000,
+   "obtida_rps": 200.0,
+   "aceitas_rps": 200.0,
+   "status": {
+    "200": 11000
+   },
+   "erro_pct": 0.0,
+   "p50_ms": 22.77,
+   "p95_ms": 76.87,
+   "p99_ms": 122.12,
+   "por_replica": {
+    "a": 5500,
+    "b": 5500
+   },
+   "por_instancia": {
+    "9101": 5500,
+    "9102": 5500
+   },
+   "degradado": 0,
+   "reenvios": 0,
+   "parada": "",
+   "valida": true,
+   "sustentavel": true,
+   "repeticao": 2
+  },
+  {
+   "rotulo": "r2-300rps",
+   "inicio": "2026-12-06T19:31:37+00:00",
+   "pedida_rps": 300,
+   "duracao_s": 60,
+   "janela_s": [
+    5.0,
+    60
+   ],
+   "enviadas": 18000,
+   "na_janela": 16500,
+   "obtida_rps": 300.0,
+   "aceitas_rps": 300.0,
+   "status": {
+    "200": 16500
+   },
+   "erro_pct": 0.0,
+   "p50_ms": 24.34,
+   "p95_ms": 80.5,
+   "p99_ms": 123.98,
+   "por_replica": {
+    "a": 8250,
+    "b": 8250
+   },
+   "por_instancia": {
+    "9101": 8250,
+    "9102": 8250
+   },
+   "degradado": 0,
+   "reenvios": 0,
+   "parada": "",
+   "valida": true,
+   "sustentavel": true,
+   "repeticao": 2
+  },
+  {
+   "rotulo": "r2-400rps",
+   "inicio": "2026-12-06T19:32:45+00:00",
+   "pedida_rps": 400,
+   "duracao_s": 60,
+   "janela_s": [
+    5.0,
+    60
+   ],
+   "enviadas": 24000,
+   "na_janela": 22000,
+   "obtida_rps": 400.0,
+   "aceitas_rps": 400.0,
+   "status": {
+    "200": 22000
+   },
+   "erro_pct": 0.0,
+   "p50_ms": 26.76,
+   "p95_ms": 102.02,
+   "p99_ms": 160.67,
+   "por_replica": {
+    "a": 11000,
+    "b": 11000
+   },
+   "por_instancia": {
+    "9101": 11000,
+    "9102": 11000
+   },
+   "degradado": 0,
+   "reenvios": 0,
+   "parada": "",
+   "valida": true,
+   "sustentavel": false,
+   "repeticao": 2
+  },
+  {
+   "rotulo": "r3-100rps",
+   "inicio": "2026-12-06T19:33:53+00:00",
+   "pedida_rps": 100,
+   "duracao_s": 60,
+   "janela_s": [
+    5.0,
+    60
+   ],
+   "enviadas": 6000,
+   "na_janela": 5500,
+   "obtida_rps": 100.0,
+   "aceitas_rps": 100.0,
+   "status": {
+    "200": 5500
+   },
+   "erro_pct": 0.0,
+   "p50_ms": 20.52,
+   "p95_ms": 82.65,
+   "p99_ms": 136.36,
+   "por_replica": {
+    "a": 2750,
+    "b": 2750
+   },
+   "por_instancia": {
+    "9101": 2750,
+    "9102": 2750
+   },
+   "degradado": 0,
+   "reenvios": 0,
+   "parada": "",
+   "valida": true,
+   "sustentavel": true,
+   "repeticao": 3
+  },
+  {
+   "rotulo": "r3-200rps",
+   "inicio": "2026-12-06T19:35:01+00:00",
+   "pedida_rps": 200,
+   "duracao_s": 60,
+   "janela_s": [
+    5.0,
+    60
+   ],
+   "enviadas": 12000,
+   "na_janela": 11000,
+   "obtida_rps": 200.0,
+   "aceitas_rps": 200.0,
+   "status": {
+    "200": 11000
+   },
+   "erro_pct": 0.0,
+   "p50_ms": 22.89,
+   "p95_ms": 104.18,
+   "p99_ms": 413.84,
+   "por_replica": {
+    "a": 5500,
+    "b": 5500
+   },
+   "por_instancia": {
+    "9102": 5501,
+    "9101": 5499
+   },
+   "degradado": 1,
+   "reenvios": 0,
+   "parada": "",
+   "valida": true,
+   "sustentavel": false,
+   "repeticao": 3
+  }
+ ]
+}

@@ -184,6 +184,7 @@ CTL = Controlador()
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version = "console-gw-ctl"
+    disable_nagle_algorithm = True   # resposta em conexao keep-alive sem esperar ACK atrasado (ver API)
     sys_version = ""
 
     def log_message(self, *args):

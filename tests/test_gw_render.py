@@ -41,8 +41,26 @@ def test_replicas_nao_compartilham_arquivos():
 def test_upstreams_e_controlador_so_locais():
     txt = rn.render("a", cfg())
     servers = re.findall(r"^\s*server (127\.0\.0\.1:\d+)", txt, re.M)
-    assert servers == ["127.0.0.1:9101", "127.0.0.1:9102", "127.0.0.1:9200"]
+    assert servers == ["127.0.0.1:9101", "127.0.0.1:9102", "127.0.0.1:9200", "127.0.0.1:5000"]   # 5000 = painel
     assert "auth_request /_ctl;" in txt and "proxy_pass http://ctl/v1/decidir;" in txt
+    txt_b = rn.render("b", cfg())
+    assert re.findall(r"^\s*server (127\.0\.0\.1:\d+)", txt_b, re.M) == ["127.0.0.1:9101", "127.0.0.1:9102",
+                                                                        "127.0.0.1:9200"]
+
+
+def test_painel_https_so_na_replica_a():
+    a, b = rn.render("a", cfg()), rn.render("b", cfg())
+    assert "upstream painel" in a and "upstream painel" not in b
+    assert "listen 192.168.100.10:443 ssl;" in a and "listen 192.168.56.10:443 ssl;" in a
+    assert ":443" not in b
+    bloco = a.split("upstream painel", 1)[1]
+    # o nginx SOBRESCREVE os cabecalhos encaminhados (o cliente nao forja IP nem esquema)
+    assert "proxy_set_header X-Forwarded-For $remote_addr;" in bloco
+    assert "proxy_set_header X-Forwarded-Proto https;" in bloco
+    assert "$proxy_add_x_forwarded_for" not in a
+    assert "Strict-Transport-Security" in bloco and "X-Content-Type-Options nosniff" in bloco
+    assert "auth_request" not in bloco                       # o painel tem login proprio, nao usa chave de API
+    assert a.count("{") == a.count("}")
 
 
 def test_sem_include_e_entrada_validada():

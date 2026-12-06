@@ -1,0 +1,444 @@
+{
+ "inicio": "2026-12-06T16:38:08-03:00",
+ "host": "servidor-debian",
+ "repeticoes": 3,
+ "caminho": "/v1/eco?atraso_ms=10",
+ "P0": [
+  {
+   "n": 2750,
+   "status": {
+    "200": 2750
+   },
+   "aceitas_rps": 50.0,
+   "obtida_rps": 50.0,
+   "p50_ms": 12.1,
+   "p95_ms": 101.8,
+   "p99_ms": 273.4,
+   "p95_todas_ms": 101.8,
+   "erros_5xx": 0,
+   "degradado": 0,
+   "cpu": {
+    "amostras": 55,
+    "cpu_total_pct": 8.1,
+    "ram_livre_min_mb": 732,
+    "nginx_a": 0.1,
+    "nginx_b": 0.0,
+    "controlador": 0.1,
+    "api_9101": 1.8,
+    "api_9102": 0.0,
+    "console": 0.7
+   },
+   "repeticao": 1
+  },
+  {
+   "n": 2750,
+   "status": {
+    "200": 2750
+   },
+   "aceitas_rps": 50.0,
+   "obtida_rps": 50.0,
+   "p50_ms": 11.7,
+   "p95_ms": 22.3,
+   "p99_ms": 191.8,
+   "p95_todas_ms": 22.3,
+   "erros_5xx": 0,
+   "degradado": 0,
+   "cpu": {
+    "amostras": 55,
+    "cpu_total_pct": 6.1,
+    "ram_livre_min_mb": 715,
+    "nginx_a": 0.1,
+    "nginx_b": 0.0,
+    "controlador": 0.0,
+    "api_9101": 1.5,
+    "api_9102": 0.0,
+    "console": 0.6
+   },
+   "repeticao": 2
+  },
+  {
+   "n": 2750,
+   "status": {
+    "200": 2750
+   },
+   "aceitas_rps": 50.0,
+   "obtida_rps": 50.0,
+   "p50_ms": 11.8,
+   "p95_ms": 42.8,
+   "p99_ms": 204.2,
+   "p95_todas_ms": 42.8,
+   "erros_5xx": 0,
+   "degradado": 0,
+   "cpu": {
+    "amostras": 55,
+    "cpu_total_pct": 6.7,
+    "ram_livre_min_mb": 711,
+    "nginx_a": 0.1,
+    "nginx_b": 0.0,
+    "controlador": 0.0,
+    "api_9101": 1.5,
+    "api_9102": 0.0,
+    "console": 0.6
+   },
+   "repeticao": 3
+  }
+ ],
+ "P2": {
+  "com_cota_global": [
+   {
+    "n": 1100,
+    "status": {
+     "200": 550,
+     "429": 550
+    },
+    "aceitas_rps": 10.0,
+    "obtida_rps": 20.0,
+    "p50_ms": 13.0,
+    "p95_ms": 84.5,
+    "p99_ms": 224.0,
+    "p95_todas_ms": 52.3,
+    "erros_5xx": 0,
+    "degradado": 0,
+    "por_replica": {
+     "a": 4.76,
+     "b": 5.24
+    },
+    "repeticao": 1
+   },
+   {
+    "n": 1100,
+    "status": {
+     "200": 550,
+     "429": 550
+    },
+    "aceitas_rps": 10.0,
+    "obtida_rps": 20.0,
+    "p50_ms": 13.0,
+    "p95_ms": 74.4,
+    "p99_ms": 239.9,
+    "p95_todas_ms": 44.8,
+    "erros_5xx": 0,
+    "degradado": 0,
+    "por_replica": {
+     "a": 4.96,
+     "b": 5.04
+    },
+    "repeticao": 2
+   },
+   {
+    "n": 1100,
+    "status": {
+     "200": 550,
+     "429": 550
+    },
+    "aceitas_rps": 10.0,
+    "obtida_rps": 20.0,
+    "p50_ms": 12.7,
+    "p95_ms": 40.3,
+    "p99_ms": 87.4,
+    "p95_todas_ms": 24.5,
+    "erros_5xx": 0,
+    "degradado": 0,
+    "por_replica": {
+     "a": 5.04,
+     "b": 4.96
+    },
+    "repeticao": 3
+   }
+  ],
+  "sem_cota_global": [
+   {
+    "n": 1100,
+    "status": {
+     "200": 1100
+    },
+    "aceitas_rps": 20.0,
+    "obtida_rps": 20.0,
+    "p50_ms": 14.9,
+    "p95_ms": 25.1,
+    "p99_ms": 90.6,
+    "p95_todas_ms": 25.1,
+    "erros_5xx": 0,
+    "degradado": 1100,
+    "repeticao": 1
+   },
+   {
+    "n": 1100,
+    "status": {
+     "200": 1100
+    },
+    "aceitas_rps": 20.0,
+    "obtida_rps": 20.0,
+    "p50_ms": 14.8,
+    "p95_ms": 26.3,
+    "p99_ms": 111.8,
+    "p95_todas_ms": 26.3,
+    "erros_5xx": 0,
+    "degradado": 1100,
+    "repeticao": 2
+   },
+   {
+    "n": 1100,
+    "status": {
+     "200": 1100
+    },
+    "aceitas_rps": 20.0,
+    "obtida_rps": 20.0,
+    "p50_ms": 14.8,
+    "p95_ms": 26.0,
+    "p99_ms": 164.2,
+    "p95_todas_ms": 26.0,
+    "erros_5xx": 0,
+    "degradado": 1100,
+    "repeticao": 3
+   }
+  ]
+ },
+ "P4": {
+  "parado": [
+   {
+    "acao_inicio_s": 20.0,
+    "acao_fim_s": 50.03,
+    "troca_s": 0.04,
+    "volta_s": 0.053,
+    "erros_5xx_total": 0,
+    "na_falha": {
+     "n": 1452,
+     "status": {
+      "200": 289,
+      "429": 1163
+     },
+     "aceitas_rps": 9.96,
+     "obtida_rps": 50.0,
+     "p50_ms": 15.2,
+     "p95_ms": 24.3,
+     "p99_ms": 245.2,
+     "p95_todas_ms": 20.2,
+     "erros_5xx": 0,
+     "degradado": 1452
+    },
+    "total": {
+     "n": 4000,
+     "status": {
+      "200": 860,
+      "429": 3140
+     },
+     "aceitas_rps": 10.75,
+     "obtida_rps": 50.0,
+     "p50_ms": 13.6,
+     "p95_ms": 22.3,
+     "p99_ms": 220.0,
+     "p95_todas_ms": 17.3,
+     "erros_5xx": 0,
+     "degradado": 1504
+    },
+    "rotulo": "stop",
+    "limite_rps": 10.69,
+    "repeticao": 1
+   },
+   {
+    "acao_inicio_s": 20.0,
+    "acao_fim_s": 50.03,
+    "troca_s": 0.04,
+    "volta_s": 0.048,
+    "erros_5xx_total": 0,
+    "na_falha": {
+     "n": 1452,
+     "status": {
+      "200": 290,
+      "429": 1162
+     },
+     "aceitas_rps": 9.99,
+     "obtida_rps": 50.0,
+     "p50_ms": 15.6,
+     "p95_ms": 29.9,
+     "p99_ms": 244.5,
+     "p95_todas_ms": 18.8,
+     "erros_5xx": 0,
+     "degradado": 1452
+    },
+    "total": {
+     "n": 4000,
+     "status": {
+      "200": 860,
+      "429": 3140
+     },
+     "aceitas_rps": 10.75,
+     "obtida_rps": 50.0,
+     "p50_ms": 13.8,
+     "p95_ms": 24.8,
+     "p99_ms": 236.4,
+     "p95_todas_ms": 18.6,
+     "erros_5xx": 0,
+     "degradado": 1504
+    },
+    "rotulo": "stop",
+    "limite_rps": 10.69,
+    "repeticao": 2
+   },
+   {
+    "acao_inicio_s": 20.0,
+    "acao_fim_s": 50.03,
+    "troca_s": 0.04,
+    "volta_s": 0.051,
+    "erros_5xx_total": 0,
+    "na_falha": {
+     "n": 1452,
+     "status": {
+      "200": 290,
+      "429": 1162
+     },
+     "aceitas_rps": 9.99,
+     "obtida_rps": 50.0,
+     "p50_ms": 15.6,
+     "p95_ms": 29.0,
+     "p99_ms": 277.1,
+     "p95_todas_ms": 37.4,
+     "erros_5xx": 0,
+     "degradado": 1452
+    },
+    "total": {
+     "n": 4000,
+     "status": {
+      "200": 860,
+      "429": 3140
+     },
+     "aceitas_rps": 10.75,
+     "obtida_rps": 50.0,
+     "p50_ms": 13.8,
+     "p95_ms": 29.0,
+     "p99_ms": 274.6,
+     "p95_todas_ms": 24.9,
+     "erros_5xx": 0,
+     "degradado": 1504
+    },
+    "rotulo": "stop",
+    "limite_rps": 10.69,
+    "repeticao": 3
+   }
+  ],
+  "travado": [
+   {
+    "acao_inicio_s": 20.0,
+    "acao_fim_s": 50.02,
+    "troca_s": 0.079,
+    "volta_s": 0.0,
+    "erros_5xx_total": 0,
+    "na_falha": {
+     "n": 1450,
+     "status": {
+      "200": 290,
+      "429": 1160
+     },
+     "aceitas_rps": 9.99,
+     "obtida_rps": 50.0,
+     "p50_ms": 165.5,
+     "p95_ms": 423.9,
+     "p99_ms": 462.5,
+     "p95_todas_ms": 333.7,
+     "erros_5xx": 0,
+     "degradado": 1450
+    },
+    "total": {
+     "n": 4000,
+     "status": {
+      "200": 838,
+      "429": 3162
+     },
+     "aceitas_rps": 10.47,
+     "obtida_rps": 50.0,
+     "p50_ms": 14.8,
+     "p95_ms": 175.7,
+     "p99_ms": 445.4,
+     "p95_todas_ms": 167.0,
+     "erros_5xx": 0,
+     "degradado": 1498
+    },
+    "rotulo": "kill -STOP",
+    "limite_rps": 10.69,
+    "repeticao": 1
+   },
+   {
+    "acao_inicio_s": 20.0,
+    "acao_fim_s": 50.03,
+    "troca_s": 0.037,
+    "volta_s": 0.0,
+    "erros_5xx_total": 0,
+    "na_falha": {
+     "n": 1450,
+     "status": {
+      "200": 290,
+      "429": 1160
+     },
+     "aceitas_rps": 9.99,
+     "obtida_rps": 50.0,
+     "p50_ms": 165.8,
+     "p95_ms": 187.4,
+     "p99_ms": 417.2,
+     "p95_todas_ms": 177.7,
+     "erros_5xx": 0,
+     "degradado": 1450
+    },
+    "total": {
+     "n": 4000,
+     "status": {
+      "200": 837,
+      "429": 3163
+     },
+     "aceitas_rps": 10.46,
+     "obtida_rps": 50.0,
+     "p50_ms": 15.4,
+     "p95_ms": 174.0,
+     "p99_ms": 288.6,
+     "p95_todas_ms": 167.2,
+     "erros_5xx": 0,
+     "degradado": 1500
+    },
+    "rotulo": "kill -STOP",
+    "limite_rps": 10.69,
+    "repeticao": 2
+   },
+   {
+    "acao_inicio_s": 20.0,
+    "acao_fim_s": 50.02,
+    "troca_s": 0.04,
+    "volta_s": 0.0,
+    "erros_5xx_total": 0,
+    "na_falha": {
+     "n": 1452,
+     "status": {
+      "200": 290,
+      "429": 1162
+     },
+     "aceitas_rps": 9.99,
+     "obtida_rps": 50.0,
+     "p50_ms": 164.6,
+     "p95_ms": 265.1,
+     "p99_ms": 414.5,
+     "p95_todas_ms": 244.7,
+     "erros_5xx": 0,
+     "degradado": 1452
+    },
+    "total": {
+     "n": 4000,
+     "status": {
+      "200": 838,
+      "429": 3162
+     },
+     "aceitas_rps": 10.47,
+     "obtida_rps": 50.0,
+     "p50_ms": 14.0,
+     "p95_ms": 170.3,
+     "p99_ms": 364.7,
+     "p95_todas_ms": 165.5,
+     "erros_5xx": 0,
+     "degradado": 1499
+    },
+    "rotulo": "kill -STOP",
+    "limite_rps": 10.69,
+    "repeticao": 3
+   }
+  ]
+ },
+ "fim": "2026-12-06T16:58:35-03:00"
+}

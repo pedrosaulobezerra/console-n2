@@ -170,16 +170,17 @@ def p_ms(valores, p):
 
 
 class Amostra:
-    __slots__ = ("t", "replica", "status", "ms", "modo", "motivo", "reenvio")
+    __slots__ = ("t", "replica", "status", "ms", "modo", "motivo", "reenvio", "instancia")
 
-    def __init__(self, t, replica, status, ms, modo="", motivo="", reenvio=False):
+    def __init__(self, t, replica, status, ms, modo="", motivo="", reenvio=False, instancia=""):
         self.t, self.replica, self.status, self.ms, self.modo, self.motivo = t, replica, status, ms, modo, motivo
-        self.reenvio = reenvio
+        self.reenvio, self.instancia = reenvio, instancia
 
 
-def carga(gw: Gateway, alvos, duracao: float, headers=None, caminho="/v1/eco", trabalhadores=4):
+def carga(gw: Gateway, alvos, duracao: float, headers=None, caminho="/v1/eco", trabalhadores=4, direto=None):
     """Carga de taxa constante (modelo aberto). alvos = [(replica, req_por_s), ...].
-    A latencia conta a partir do instante AGENDADO (inclui fila), para nao esconder atraso."""
+    A latencia conta a partir do instante AGENDADO (inclui fila), para nao esconder atraso.
+    direto = (host, porta): HTTP simples direto na API, sem gateway (perfil P0 do experimento)."""
     t0 = time.perf_counter() + 0.3
     res, trava = [], threading.Lock()
 
@@ -195,7 +196,9 @@ def carga(gw: Gateway, alvos, duracao: float, headers=None, caminho="/v1/eco", t
             reenvio = False
             while True:
                 try:
-                    if conn is None:
+                    if conn is None and direto:
+                        conn, usos = http.client.HTTPConnection(*direto, timeout=gw.timeout), 0
+                    elif conn is None:
                         conn, usos = http.client.HTTPSConnection(gw.host, REPLICAS[replica], context=gw.ctx,
                                                                  timeout=gw.timeout), 0
                     conn.request("GET", caminho, headers=headers or {})
@@ -209,7 +212,7 @@ def carga(gw: Gateway, alvos, duracao: float, headers=None, caminho="/v1/eco", t
                         except ValueError:
                             pass
                     a = Amostra(ts - t0, replica, r.status, (time.perf_counter() - ts) * 1000,
-                                r.getheader("X-Gw-Modo", ""), motivo, reenvio)
+                                r.getheader("X-Gw-Modo", ""), motivo, reenvio, r.getheader("X-Instancia", ""))
                     break
                 except (OSError, http.client.HTTPException):
                     reaproveitada = conn is not None and usos > 0

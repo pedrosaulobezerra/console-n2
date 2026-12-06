@@ -1,0 +1,11 @@
+T-SEG-HTTPS - painel do console atras do HTTPS do gateway
+Data/hora : 2026-12-06T15:43:54-03:00
+Commit    : 2dc886e   Host: servidor-debian   
+
+[OK] S1 - painel em HTTPS nos 2 IPs com certificado valido pela CA; TLS 1.2 aceito e TLS 1.1 recusado  GET /login {'192.168.56.10': 200, '192.168.100.10': 200}; TLS1.2=TLSv1.2 TLS1.1=recusado
+[OK] S2 - cabecalhos de seguranca presentes  {'Strict-Transport-Security': 'max-age=31536000', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'SAMEORIGIN', 'Referrer-Policy': 'same-origin'}
+[OK] S3 - login pelo HTTPS funciona e o cookie de sessao tem Secure, HttpOnly e SameSite=Lax  login=ok; cookies=['session'] flags=[{'Secure': True, 'HttpOnly': True, 'SameSite=Lax': True}]
+[OK] S4 - o Flask (porta 5000) so escuta em 127.0.0.1; da rede so se entra pelo HTTPS  5000 na rede={'192.168.56.10': False, '192.168.100.10': False}; 5000 em 127.0.0.1=aberta
+[OK] S5 - X-Forwarded-For forjado pelo cliente nao aparece na auditoria (o nginx grava o IP real)  HTTP 200; IP forjado na auditoria=nao; IP real 192.168.56.10 na auditoria=sim
+
+RESULTADO : 5 de 5 verificacoes OK

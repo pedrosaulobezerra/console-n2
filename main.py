@@ -139,6 +139,9 @@ from app.lab_routes import init_lab  # laboratorio virtual
 init_lab(app)
 from app.gw_routes import init_gw  # gateway de APIs (servico exclusivo)
 init_gw(app)
+from app.painel_https import init_painel_https  # painel atras do HTTPS do gateway (commit 4)
+init_painel_https(app)
 if __name__ == '__main__':
     init_db()
-    app.run(host='0.0.0.0', port=5000, debug=False)
+    from app.painel_https import bind_painel  # Flask so em 127.0.0.1; da rede, so pelo HTTPS (porta 443)
+    app.run(host=bind_painel(), port=5000, debug=False)

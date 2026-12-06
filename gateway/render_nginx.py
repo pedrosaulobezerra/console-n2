@@ -216,6 +216,50 @@ http {
 }
 """
 
+# Painel do console atras do HTTPS (commit 4): so a replica a publica, na porta 443 dos 2 IPs do servidor.
+# O Flask passa a escutar so em 127.0.0.1:5000; o nginx sobrescreve os cabecalhos X-Forwarded-* (o cliente
+# nao consegue forjar o IP que vai para a auditoria). Log proprio, fora das metricas da API.
+PAINEL_REPLICA = "a"
+PAINEL_PORTA = 443
+PAINEL_UPSTREAM = "127.0.0.1:5000"
+PAINEL = """
+    # --- painel do console (HTTPS na frente do Flask) ---
+    upstream painel {
+        server %(painel_up)s;
+        keepalive 4;
+    }
+
+    server {
+%(painel_listens)s
+        ssl_certificate     %(tls)s/gw.crt;
+        ssl_certificate_key %(tls)s/gw.key;
+        ssl_protocols TLSv1.2 TLSv1.3;
+        ssl_session_cache shared:TLSpainel:1m;
+        ssl_session_timeout 10m;
+        access_log %(logdir)s/painel.access.log;
+        client_max_body_size 64m;
+
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header X-Content-Type-Options nosniff always;
+        add_header X-Frame-Options SAMEORIGIN always;
+        add_header Referrer-Policy same-origin always;
+
+        location / {
+            proxy_pass http://painel;
+            proxy_http_version 1.1;
+            proxy_set_header Connection "";
+            proxy_set_header Host $host;
+            proxy_set_header X-Forwarded-For $remote_addr;
+            proxy_set_header X-Forwarded-Proto https;
+            proxy_set_header X-Forwarded-Host $host;
+            proxy_set_header X-Forwarded-Port %(painel_porta)s;
+            proxy_connect_timeout 2s;
+            proxy_read_timeout 300s;
+            proxy_send_timeout 300s;
+        }
+    }
+"""
+
 DEG_FECHADO = """            return 503 '{"erro":"controlador_indisponivel"}';"""
 
 DEG_LOCAL = """            set $gw_cliente $gw_local_cliente;
@@ -289,7 +333,7 @@ def render(replica: str, cfg: dict, tls_dir=TLS_DIR, log_dir=LOG_DIR, pub_dir=PU
     else:
         degradado = DEG_LOCAL % {"limits": "\n".join(limits), "proxy_svc": proxy}
     porta = REPLICAS[replica]
-    return MODELO % {
+    txt = MODELO % {
         "r": replica, "versao": c["versao"], "politica": c["politica"],
         "listens": "\n".join(f"        listen {ip}:{porta} ssl;" for ip in c["ips"]),
         "upstreams": "".join(f"        server {u} max_fails=2 fail_timeout=10s;\n" for u in UPSTREAMS),
@@ -300,6 +344,14 @@ def render(replica: str, cfg: dict, tls_dir=TLS_DIR, log_dir=LOG_DIR, pub_dir=PU
         "tls": tls_dir, "pub": pub_dir, "logdir": log_dir, "js_path": js_path, "js_module": js_module,
         "log_format": LOG_FORMAT % {"r": replica},
     }
+    if replica == PAINEL_REPLICA:
+        painel = PAINEL % {
+            "painel_up": PAINEL_UPSTREAM, "painel_porta": PAINEL_PORTA, "tls": tls_dir, "logdir": log_dir,
+            "painel_listens": "\n".join(f"        listen {ip}:{PAINEL_PORTA} ssl;" for ip in c["ips"]),
+        }
+        corpo, fim = txt.rstrip().rsplit("}", 1)       # fecha o bloco http depois do painel
+        txt = corpo + painel.lstrip("\n").join(["\n", ""]) + "}" + fim + "\n"
+    return txt
 
 
 def render_consumidores(cfg: dict) -> str:

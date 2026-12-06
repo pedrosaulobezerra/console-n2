@@ -1,0 +1,5 @@
+pytest do Gateway de APIs (commits 1 a 4)
+2026-12-06T19:03:45-03:00
+commit base: 2dc886e
+...........................................                              [100%]
+43 passed in 0.87s

@@ -55,6 +55,9 @@ def ler_inventario():
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"   # keep-alive com o nginx
+    # cabecalho e corpo saem em 2 escritas; com o algoritmo de Nagle ligado, a 2a espera o ACK atrasado
+    # do nginx (~40 ms) na conexao keep-alive. Achado no experimento de carga (commit 4).
+    disable_nagle_algorithm = True
     server_version = "console-gw-api"
     sys_version = ""
 
