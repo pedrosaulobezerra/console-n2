@@ -1,0 +1,37 @@
+T-VDI-03 - cota, reserva de capacidade, idempotencia e autorizacao
+Data/hora : 2026-12-05T19:53:05-03:00
+Commit    : ce0c864   Console: http://127.0.0.1:5000   Host: servidor-debian
+
+Usuarios  : admin=admin(admin) operador=operador(operador) leitor=leitor(leitor)
+[OK] U0 - backend reconhece os 3 papeis
+Instancia : id=4 lab-operador-4 (pequeno) dono_id=2
+Antes     : capacidade={'instancias': 2, 'memoria_mb': 5120, 'vcpus': 3}  cota do operador=padrao {'max_instancias': 1, 'max_memoria_mb': 3072, 'max_vcpus': 2}
+[OK] Q1 - 2a instancia do operador recusada pela cota  HTTP 409 cota_excedida uso={'instancias': 1, 'memoria_mb': 2048, 'vcpus': 1}
+   Admin: cota do operador -> 3 instancias / 6 vCPU / 9216 MiB; capacidade -> 2 inst / 3 vCPU / 4096 MiB
+[OK] K0 - Admin altera cota e capacidade reservavel
+[OK] K1 - pedido 'medio' recusado por capacidade (2048 reservados + 3072 > 4096) antes de qualquer clone  HTTP 507 reservado={'instancias': 1, 'memoria_mb': 2048, 'vcpus': 1}
+[OK] K2 - nenhuma instancia nova registrada pela recusa  instancias ativas=['lab-operador-4']
+   duas admissoes simultaneas de 'pequeno' (cabe so mais uma: 2048 + 2048 = 4096)
+[OK] K3 - exatamente uma aceita e uma recusada (reserva transacional)  codigos=[202, 507]
+   reservado com a aceita ainda em exclusao: {'instancias': 2, 'memoria_mb': 4096, 'vcpus': 2}
+[OK] I1 - mesma Idempotency-Key em outra operacao = 409  stop=202 start(mesma chave)=409 idempotencia_conflito
+[OK] I2 - repeticao do stop com a mesma chave = 200 sem nova tarefa  HTTP 200
+[OK] I3 - nova operacao com tarefa em andamento ou estado errado = 409  operacao_em_andamento
+   aguardando o desligamento (ate 90 s)...
+[OK] I4 - instancia desligada pelo console  estado=desligada
+[OK] I5 - sem dados de conexao fora de 'disponivel'  HTTP 409
+[OK] Z1 - Leitor nao cria instancia (403)  HTTP 403 sem_permissao
+[OK] Z2 - Leitor nao ve instancia de outro usuario (404)
+[OK] Z3 - Leitor nao exclui (403)
+[OK] Z4 - so o Admin ve e altera cotas (Operador e Leitor 403)
+[OK] Z5 - Operador nao altera a capacidade (403)
+[OK] Z6 - Admin ve as instancias de todos
+[OK] Z7 - so o Admin dispara a reconciliacao
+   religando a instancia para conferir 'so o dono recebe a senha' (ate 4 min)...
+[OK] Z8 - religada e pronta sem nova personalizacao (senha mantida)  estado=disponivel personalizacoes=1 
+[OK] Z9 - Admin NAO recebe a senha de instancia alheia (403)  HTTP 403
+[OK] Z10 - dono recebe os dados de conexao  HTTP 200
+[OK] F1 - capacidade restaurada  {'instancias': 2, 'memoria_mb': 5120, 'vcpus': 3}
+[OK] F2 - so a instancia do T-VDI-02 continua reservada  reservado={'instancias': 1, 'memoria_mb': 2048, 'vcpus': 1}
+
+RESULTADO : 23 de 23 verificacoes OK

@@ -1,0 +1,39 @@
+﻿T-VDI-01 (agente) - criacao de instancia a partir da imagem-base
+Data/hora   : 2026-12-04 16:52:31 -03:00
+Host        : SAULOBOOK  VirtualBox 7.2.16r174877
+Agente      : http://192.168.56.1:8765  instancia lab-t01 perfil pequeno
+Disco C:    : 89,9 GB livres antes
+
+[OK] A1 - GET /health responde versao=1.0.0
+[OK] S1 - sem token e recusado (401) status=401
+[OK] S2 - nome fora do prefixo lab- e recusado (400) status=400 erro=nome_invalido
+[OK] S3 - nome com caractere proibido e recusado (400) status=400
+[OK] M1 - metricas reais do host RAM livre 6290/16087 MB, CPU 0,0%, C: 89,9 GB livres, coletado 2026-12-04T16:52:32-03:00
+[OK] I1 - imagem-base e snapshot presentes BASE-LINUX-v1@base-v4 versao: BASE-LINUX-v1 | snapshot base-v4 | 2026-12-04T12:14:22 | Cadeia de discos (o 1o item e o disco atual, vazio, e nao faz parte da imagem): | C:\\Users\\pedro\\VirtualBox VMs\\BASE-LINUX-v1\\Snapshots\\{e1ff0ee4-908d-4353-bd5d-a1afce887798}.vdi  SHA256=FECED52B255C508802EE7440DB20A17D70083F914A5466D07077812336A94F90 | C:\Users\pedro\VirtualBox VMs\BASE-LINUX-v1\Snapshots\{66293638-3d2e-4cba-b281-a7fec8597954}.vdi  SHA256=1ADED0D1CEDBDB367E333A6D7FE7C940042C28B0FB1EA46CA12FF526FD55EAB9 | C:\Users\pedro\VirtualBox VMs\BASE-LINUX-v1\Snapshots\{40a4cd76-7f31-4fab-9c66-8bac93766e12}.vdi  SHA256=5455F62593DFF2C337BCB28E24A290F00C3A23E18F249760B7C909C8CFFD68F5 | C:\Users\pedro\VirtualBox VMs\BASE-LINUX-v1\Snapshots/{48baf362-e219-4553-8e5d-ed3d12ca9d3b}.vdi  SHA256=7BA90ECD92AA159A2297E796D15F671955D065140EDAB871CF1BEF06B5765972 | C:\Users\pedro\VirtualBox VMs\BASE-LINUX-v1\Snapshots/{30b0cb87-e4d5-4e47-a5a7-de75c8bda503}.vdi  SHA256=5E836AF1F467422C583AFB60DAFE35CE71F35E3B7BC20AE0AC2F40076AA3BC60 | C:\Users\pedro\VirtualBox VMs\BASE-LINUX-v1\BASE-LINUX-v1.vdi  SHA256=F51CBC461796ED807375544A58B78A21C112703A6F86E01051D8045E0418C005
+[OK] C1 - criacao (clone linkado + perfil) status=201 em 0,4 s estado=desligada
+[OK] C2 - repeticao com a mesma Idempotency-Key nao cria outra replay=True
+[OK] C3 - repeticao pelo nome devolve a existente status=200
+[OK] C4 - perfil aplicado memoria=2048 cpus=1
+[OK] C5 - rede so interna lab nic1=intnet intnet1=lab
+[OK] C6 - MAC formatado mac=08:00:27:cd:c0:2b
+  VBoxManage (conferencia direta):
+    memory=2048
+    cpus=1
+    VMState="poweroff"
+    intnet1="lab"
+    macaddress1="080027CDC02B"
+    nic1="intnet"
+    nic2="none"
+    nic3="none"
+    nic4="none"
+[OK] L1 - ligar (headless) estado=ligada
+  aguardando 90 s para o sistema convidado iniciar...
+[OK] L2 - desligar (ACPI, poweroff se exceder o tempo) acao=acpi + poweroff (timeout)
+[OK] D1 - excluir passos: unregistervm --delete
+[OK] D2 - instancia nao existe mais (404) status=404
+[OK] D3 - pasta da instancia removida C:\Users\pedro\VirtualBox VMs\lab-t01
+[OK] D4 - imagem-base e snapshot intactos BASE-LINUX-v1@base-v4
+
+Disco C:    : 89,9 GB livres depois
+RESULTADO   : 18 de 18 verificacoes OK
+Evidencia   : C:\lab-agent\evidencias\T-VDI-01-agente-20261204-165231.txt

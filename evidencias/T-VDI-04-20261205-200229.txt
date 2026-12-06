@@ -1,0 +1,35 @@
+T-VDI-04 - reconciliacao banco x host, recuperacao e liberacao
+Data/hora : 2026-12-05T19:55:18-03:00
+Commit    : ce0c864   Console: http://127.0.0.1:5000   Host: servidor-debian
+
+[OK] P0 - acesso direto ao agente (simula acao fora do console)  http://192.168.56.1:8765
+Instancia : id=4 lab-operador-4
+1. Reconciliacao: desligando a VM direto no agente (fora do console)...
+   agente: stop -> HTTP 200 acao=acpi
+[OK] C1 - console detectou a VM desligada fora dele (reconciliacao)  em 24 s; estado=desligada
+[OK] C2 - divergencia registrada no historico  host diz desligada
+   religando direto no agente...
+   agente: start -> HTTP 200 estado=ligada
+[OK] C3 - console marcou 'iniciando' e foi verificar a prontidao (nao 'disponivel' direto)  estado=iniciando etapa=aguardando_ip
+[OK] C4 - voltou a 'disponivel' so depois de IP + 3389  em 42 s
+2. Agente fora do ar (opcional).
+[OK] A1 - status mostra o agente inacessivel  erro=agente_timeout
+[OK] A2 - capacidade sem numero inventado (desatualizado)  erro_agente=agente_timeout: o agente nao respondeu em 10 s
+[OK] A3 - estado da instancia nao mudou por falta de resposta  estado=disponivel
+[OK] A4 - agente acessivel de novo
+3. Exclusao e liberacao de recursos
+[OK] D1 - instancia excluida pelo console  em 6 s
+[OK] D2 - VM nao existe mais no host (conferido no agente)
+[OK] D3 - reserva liberada  reservado 2048 -> 0 MiB
+[OK] D4 - RAM livre do host subiu depois da exclusao (consumido real)  2101 -> 2780 MB (+679 MB)
+4. Recuperacao: reinicio do console no meio do provisionamento
+[OK] H0 - RAM livre no host suficiente para ligar o perfil  livre=2776 MB, precisa 2048 (perfil pequeno) + 512 (reserva do agente) + 100 de folga
+[OK] R0 - nova instancia solicitada  HTTP 202 
+   no momento do reinicio: estado=iniciando etapa=ligar (t=7 s)
+[OK] R1 - console reiniciado com a instancia em provisionamento  systemctl restart -> 0
+[OK] R2 - worker retomou do banco e a instancia ficou disponivel  57 s apos o reinicio
+[OK] R3 - sem VM duplicada no host  VMs lab-* no host=['lab-operador-6']
+[OK] R4 - historico sem falha  em_criacao -> iniciando -> disponivel
+[OK] F1 - limpeza: instancia de teste excluida
+
+RESULTADO : 20 de 20 verificacoes OK

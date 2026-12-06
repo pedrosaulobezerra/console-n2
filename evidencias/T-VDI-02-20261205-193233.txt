@@ -1,0 +1,42 @@
+T-VDI-02 - provisionamento pelo console e prontidao verificada
+Data/hora : 2026-12-05T19:30:53-03:00
+Commit    : ce0c864   Console: http://127.0.0.1:5000   Host: servidor-debian
+
+Usuario   : operador (papel operador)   Perfil: pequeno
+[OK] P0 - usuario pode criar instancias  papel=operador
+[OK] P1 - agente do host acessivel pelo console  versao=1.0.0 worker=ativo
+[OK] P2 - catalogo com imagem versionada presente no host  BASE-LINUX-v1@base-v4 versao='BASE-LINUX-v1 base-v4 (2026-12-04)'
+[OK] P3 - dois perfis no catalogo  pequeno=1vCPU/2048MiB, medio=2vCPU/3072MiB
+   antes: reservado={'instancias': 0, 'memoria_mb': 0, 'vcpus': 0}  uso do usuario={'instancias': 0, 'memoria_mb': 0, 'vcpus': 0}  cota={'max_instancias': 1, 'max_memoria_mb': 3072, 'max_vcpus': 2, 'padrao': True}
+   antes: host RAM livre=3138 MB, ligadas=[]
+[OK] H0 - RAM livre no host suficiente para ligar o perfil  livre=3140 MB, precisa 2048 (perfil pequeno) + 512 (reserva do agente) + 100 de folga
+[OK] A1 - solicitacao aceita (202) e registrada como 'solicitada'  HTTP 202  
+   instancia id=4 nome=lab-operador-4 estado=solicitada
+[OK] A2 - repeticao com a mesma Idempotency-Key devolve a mesma instancia (200)  HTTP 200
+[OK] A3 - capacidade reservada na admissao (antes de criar a VM)  reservado 0 -> 2048 MiB
+[OK] A4 - dados de conexao recusados antes de 'disponivel'  HTTP 409 nao_disponivel
+   acompanhamento (estado / etapa):
+   t=   0.0s  solicitada                    
+   t=   3.0s  em_criacao   clonar           
+   t=   6.0s  iniciando    ligar            
+   t=  15.1s  iniciando    aguardando_ip    
+   t=  63.4s  iniciando    personalizando   
+   t=  81.6s  iniciando    aguardando_rdp   
+   t=  87.7s  disponivel                    
+[OK] E1 - instancia chegou a 'disponivel'  em 88 s
+[OK] E2 - sequencia registrada: IP no Kea -> personalizacao -> porta 3389 -> disponivel (ligada != pronta)  porta 3389 aberta em 192.168.100.101
+   VM ligada com IP as 2026-12-05T22:32:03Z; desktop pronto as 2026-12-05T22:32:29Z -> 26 s entre ligada e pronta
+   linha do tempo: solicitada=0.0s, em_criacao:clonar=3.0s, iniciando:ligar=6.0s, iniciando:aguardando_ip=15.1s, iniciando:personalizando=63.4s, iniciando:aguardando_rdp=81.6s, disponivel=87.7s
+[OK] R1 - IP da instancia confere com a concessao do Kea para o MAC  mac=08:00:27:d6:fa:2b ip=192.168.100.101 kea=192.168.100.101 situacao=ativa
+[OK] R2 - porta TCP 3389 aberta (teste independente a partir do Debian)  192.168.100.101:3389
+[OK] R3 - personalizacao registrada  hostname=lab-operador-4
+[OK] C1 - dono recebe protocolo, endereco, porta e usuario  rdp://192.168.100.101:3389 usuario=labadmin senha=(20 caracteres, nao registrada)
+[OK] C2 - resposta com Cache-Control: no-store
+[OK] C3 - senha nao aparece na listagem
+[OK] M1 - metricas reais do host mostram a instancia ligada (consumido)  RAM livre 3138 -> 2447 MB; origem={'fonte': 'psutil + shutil.disk_usage + VBoxManage', 'host': 'SauloBook'}; coletado_em=2026-12-05T22:32:32+00:00
+   reservado agora={'instancias': 1, 'memoria_mb': 2048, 'vcpus': 1}  (reservado vem do banco; consumido vem do host)
+
+Proximo passo manual: no Ubuntu, Remmina RDP em 192.168.100.101 com usuario labadmin e a senha
+copiada da aba Laboratorios (botao Conectar). Instancia id=4 continua ligada para o T-VDI-03.
+
+RESULTADO : 18 de 18 verificacoes OK
