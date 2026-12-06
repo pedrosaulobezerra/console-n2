@@ -134,6 +134,7 @@
             <li><a href="#sec-dns" class="nav-link" onclick="switchTab('sec-dns', this)">DNS</a></li>
             <li><a href="#sec-dhcp" class="nav-link" onclick="switchTab('sec-dhcp', this)">DHCP</a></li>
             <li><a href="#sec-lab" class="nav-link" onclick="switchTab('sec-lab', this)">Laboratórios</a></li>
+            <li><a href="#sec-gw" class="nav-link" onclick="switchTab('sec-gw', this)">Gateway</a></li>
             <li><a href="#" class="nav-link disabled text-muted">Auditoria <span class="badge badge-parte2 ms-auto">Parte 2</span></a></li>
             <li><a href="#" class="nav-link disabled text-muted">Novos serviços <span class="badge badge-parte2 ms-auto">Parte 2</span></a></li>
         </ul>
@@ -313,6 +314,7 @@
             {% include '_dns_section.html' %}
             {% include '_dhcp_section.html' %}
             {% include '_lab_section.html' %}
+            {% include '_gw_section.html' %}
             <div id="sec-logs" class="tab-section d-none">
                 <h4 class="fw-bold mb-3">Logs Técnicos do Sistema</h4>
                 <div class="card-custom mb-4">
@@ -479,5 +481,6 @@
 {% include '_dns_script.html' %}
 {% include '_dhcp_script.html' %}
 {% include '_lab_script.html' %}
+{% include '_gw_script.html' %}
 </body>
 </html>

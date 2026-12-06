@@ -1,0 +1,17 @@
+T-GW-02 - autenticacao por chave de API
+Data/hora : 2026-12-06T13:35:35-03:00
+Commit    : 2ddebac   Host: servidor-debian   Replicas: a :8443, b :8444
+
+   cliente de teste: t02-3a5712 (plano padrao), chave gw_209b7c03_... (o resto nao e registrado)
+[OK] A1a - replica a: sem chave -> 401 JSON  {"erro":"chave_invalida"}
+[OK] A2a - replica a: chave falsa no formato certo -> 401  {"erro":"chave_invalida"}
+[OK] A3a - replica a: chave valida -> 200, consumidor identificado, chave nao repassada a API  consumidor=t02-3a5712 modo=normal
+[OK] A1b - replica b: sem chave -> 401 JSON  {"erro":"chave_invalida"}
+[OK] A2b - replica b: chave falsa no formato certo -> 401  {"erro":"chave_invalida"}
+[OK] A3b - replica b: chave valida -> 200, consumidor identificado, chave nao repassada a API  consumidor=t02-3a5712 modo=normal
+[OK] A4 - a listagem mostra so o prefixo da chave  linha: ['  cliente t02-3a5712           plano=padrao      chave=gw_209b7c03_... ativa']
+[OK] A5 - revogada: 401 nas duas replicas em menos de 5 s (inclui validar e recarregar)  aplicacao=0.7 s status={'a': 401, 'b': 401}
+[OK] A6 - a chave nao aparece em logs, configuracao nem contadores  arquivos com a chave: nenhum
+[OK] A7 - a chave nao aparece no journal do controlador nem das replicas  ocorrencias=0; prefixo no log=False
+
+RESULTADO : 10 de 10 verificacoes OK

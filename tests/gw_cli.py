@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import http.client
 import json
+import math
 import os
 import socket
 import ssl
@@ -164,15 +165,16 @@ def p_ms(valores, p):
     if not valores:
         return float("nan")
     v = sorted(valores)
-    k = max(0, min(len(v) - 1, int(round(p / 100 * len(v) + 0.5)) - 1))
+    k = max(0, min(len(v) - 1, math.ceil(p / 100 * len(v)) - 1))   # posto mais proximo
     return v[k]
 
 
 class Amostra:
-    __slots__ = ("t", "replica", "status", "ms", "modo", "motivo")
+    __slots__ = ("t", "replica", "status", "ms", "modo", "motivo", "reenvio")
 
-    def __init__(self, t, replica, status, ms, modo="", motivo=""):
+    def __init__(self, t, replica, status, ms, modo="", motivo="", reenvio=False):
         self.t, self.replica, self.status, self.ms, self.modo, self.motivo = t, replica, status, ms, modo, motivo
+        self.reenvio = reenvio
 
 
 def carga(gw: Gateway, alvos, duracao: float, headers=None, caminho="/v1/eco", trabalhadores=4):
@@ -182,7 +184,7 @@ def carga(gw: Gateway, alvos, duracao: float, headers=None, caminho="/v1/eco", t
     res, trava = [], threading.Lock()
 
     def trabalhador(replica, fila):
-        conn = None
+        conn, usos = None, 0
         while True:
             ts = fila.get()
             if ts is None:
@@ -190,25 +192,38 @@ def carga(gw: Gateway, alvos, duracao: float, headers=None, caminho="/v1/eco", t
             espera = ts - time.perf_counter()
             if espera > 0:
                 time.sleep(espera)
-            try:
-                if conn is None:
-                    conn = http.client.HTTPSConnection(gw.host, REPLICAS[replica], context=gw.ctx, timeout=gw.timeout)
-                conn.request("GET", caminho, headers=headers or {})
-                r = conn.getresponse()
-                corpo = r.read()
-                motivo = ""
-                if r.status == 429:
-                    try:
-                        motivo = json.loads(corpo).get("motivo", "")
-                    except ValueError:
-                        pass
-                a = Amostra(ts - t0, replica, r.status, (time.perf_counter() - ts) * 1000,
-                            r.getheader("X-Gw-Modo", ""), motivo)
-            except (OSError, http.client.HTTPException):
-                a = Amostra(ts - t0, replica, 0, (time.perf_counter() - ts) * 1000)
-                if conn is not None:
-                    conn.close()
-                conn = None
+            reenvio = False
+            while True:
+                try:
+                    if conn is None:
+                        conn, usos = http.client.HTTPSConnection(gw.host, REPLICAS[replica], context=gw.ctx,
+                                                                 timeout=gw.timeout), 0
+                    conn.request("GET", caminho, headers=headers or {})
+                    r = conn.getresponse()
+                    corpo = r.read()
+                    usos += 1
+                    motivo = ""
+                    if r.status == 429:
+                        try:
+                            motivo = json.loads(corpo).get("motivo", "")
+                        except ValueError:
+                            pass
+                    a = Amostra(ts - t0, replica, r.status, (time.perf_counter() - ts) * 1000,
+                                r.getheader("X-Gw-Modo", ""), motivo, reenvio)
+                    break
+                except (OSError, http.client.HTTPException):
+                    reaproveitada = conn is not None and usos > 0
+                    if conn is not None:
+                        conn.close()
+                    conn = None
+                    # GET e idempotente: se a conexao keep-alive reaproveitada foi fechada pelo servidor
+                    # (ex.: reload do nginx encerrando a conexao ociosa), reenvia UMA vez em conexao nova,
+                    # como fazem navegadores e bibliotecas HTTP (RFC 9110, 9.2.2). O reenvio fica marcado.
+                    if reaproveitada and not reenvio:
+                        reenvio = True
+                        continue
+                    a = Amostra(ts - t0, replica, 0, (time.perf_counter() - ts) * 1000, reenvio=reenvio)
+                    break
             with trava:
                 res.append(a)
 
@@ -242,4 +257,5 @@ def resumo(amostras, desde: float, ate: float):
         "p50": round(p_ms(ok, 50), 1), "p95": round(p_ms(ok, 95), 1), "p99": round(p_ms(ok, 99), 1),
         "erros_5xx": sum(v for k, v in por.items() if k >= 500 or k == 0),
         "modos": sorted({a.modo for a in sel if a.modo}),
+        "reenvios": sum(1 for a in sel if a.reenvio),
     }

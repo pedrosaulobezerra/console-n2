@@ -1,0 +1,292 @@
+<script>
+(function () {
+    const PAPEL = {{ user.role|tojson }};
+    const EU = {{ user.id|tojson }};
+    const ADMIN = PAPEL === 'Admin';
+    const OPERADOR = PAPEL === 'Operador';
+    const PODE_CLIENTES = ADMIN || OPERADOR;
+    const TAREFA = {
+        solicitada: ['Solicitada', 'bg-info text-dark'], executando: ['Em execução', 'bg-primary'],
+        concluida: ['Concluída', 'bg-success'], falhou: ['Falha', 'bg-danger'], desconhecido: ['Desconhecido', 'bg-warning text-dark']
+    };
+    const TIPO = { criar_cliente: 'Criar cliente', revogar_cliente: 'Revogar cliente', alterar_plano: 'Alterar plano',
+        alterar_politica: 'Política de falha', restaurar: 'Restaurar', reaplicar: 'Reaplicar' };
+    const $ = (id) => document.getElementById(id);
+    const secao = $('sec-gw');
+    if (!secao) { return; }
+    let falhas = 0; let timer = null; let ciclo = 0; let pagina = 1; let planos = []; let soAdmin = [];
+    let chaveMostrada = null; let usoClientes = {};
+
+    function el(tag, props, ...filhos) {
+        const e = document.createElement(tag);
+        Object.entries(props || {}).forEach(([k, v]) => { if (k === 'className') { e.className = v; } else { e.setAttribute(k, v); } });
+        filhos.forEach((f) => e.append(f));
+        return e;
+    }
+    const celula = (t) => el('td', {}, t == null ? '—' : String(t));
+    const vazio = (t, n) => el('tr', {}, el('td', { colspan: n, className: 'text-muted' }, t));
+    const quando = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR') : '');
+    const idem = () => 'aba-gw-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+    const n = (v) => (v == null ? '—' : v.toLocaleString('pt-BR'));
+    function selo(mapa, k) { const p = mapa[k] || mapa.desconhecido; return el('span', { className: 'badge ' + p[1] }, p[0]); }
+    function mensagem(tipo, rotulo, texto) {
+        const c = { sucesso: 'alert-success', erro: 'alert-danger', info: 'alert-info', aviso: 'alert-warning' };
+        $('gwAviso').replaceChildren(el('div', { className: 'alert ' + c[tipo] + ' mb-3', role: 'status' }, el('strong', {}, rotulo + ': '), texto));
+    }
+    const textoErro = (c, s) => (c && (c.mensagem || c.error)) || ('HTTP ' + s);
+
+    async function api(metodo, caminho, corpo, chave) {
+        const opts = { method: metodo, headers: {} };
+        if (corpo !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(corpo); }
+        if (chave) { opts.headers['Idempotency-Key'] = chave; }
+        const r = await fetch(caminho, opts);
+        if (r.redirected || r.status === 401) { window.location.href = '/login'; throw new Error('sessao'); }
+        let dados = {};
+        try { dados = await r.json(); } catch (e) { dados = { mensagem: 'Resposta inesperada do servidor (HTTP ' + r.status + ').' }; }
+        return { status: r.status, corpo: dados };
+    }
+
+    // ---------- estado ----------
+    function badge(id, texto, ok, alerta) {
+        $(id).textContent = texto;
+        $(id).className = 'badge ' + (ok ? 'bg-success' : (alerta ? 'bg-warning text-dark' : 'bg-danger'));
+    }
+    async function carregarStatus() {
+        try {
+            const { status, corpo } = await api('GET', '/api/gw/status');
+            if (status !== 200) { throw new Error('http'); }
+            falhas = 0; $('gwDesatualizado').classList.add('d-none');
+            ['a', 'b'].forEach((r) => {
+                const x = corpo.replicas[r];
+                badge('gwRep' + r.toUpperCase(), 'Réplica ' + r + ' :' + x.porta + ': ' + (x.ok ? 'no ar (' + x.versao + ')' : 'fora (' + (x.erro || x.unidade) + ')'), !!x.ok);
+            });
+            const c = corpo.controlador;
+            badge('gwCtl', 'Controlador: ' + (c.versao ? 'no ar (' + c.versao + ', ' + c.clientes + ' clientes)' : 'FORA — réplicas em modo degradado (' + corpo.politica + ')'), !!c.versao, false);
+            const apiOk = Object.values(corpo.api).filter((v) => v === 'active').length;
+            badge('gwApi', 'API de serviços: ' + apiOk + ' de 2 instâncias', apiOk === 2, apiOk === 1);
+            $('gwVersao').textContent = 'Versão do console: ' + (corpo.versao_banco || 'nenhuma ainda') + ' · política ' + corpo.politica;
+            const dv = $('gwDivergente');
+            if (corpo.divergente) {
+                dv.textContent = 'Atenção: a versão servida difere da versão do console ' + JSON.stringify(corpo.versoes_servidas)
+                    + '. ' + (ADMIN ? 'Use "Reaplicar configuração".' : 'Avise o Admin.');
+                dv.classList.remove('d-none');
+            } else { dv.classList.add('d-none'); }
+            $('gwPolitica').value = corpo.politica;
+        } catch (e) {
+            if (e.message === 'sessao') { return; }
+            falhas += 1;
+            if (falhas >= 3) { $('gwDesatualizado').classList.remove('d-none'); }
+        }
+    }
+
+    // ---------- metricas ----------
+    async function carregarMetricas() {
+        const tb = $('gwMetricas');
+        try {
+            const { status, corpo } = await api('GET', '/api/gw/metrics?janela=' + $('gwJanela').value);
+            if (status !== 200) { tb.replaceChildren(vazio(textoErro(corpo, status), 10)); return; }
+            usoClientes = corpo.clientes || {};
+            const g = corpo.gateway;
+            if (!g) { tb.replaceChildren(vazio('Indisponível: ' + (corpo.erro_leitor || 'leitor sem resposta') + '. Nenhum número é estimado.', 10)); return; }
+            $('gwColeta').textContent = 'Coletado às ' + new Date(g.coletado_em).toLocaleTimeString('pt-BR');
+            tb.replaceChildren(...['a', 'b', 'total'].map((r) => {
+                const m = g[r]; const l = m.latencia_ms; const c = m.custo_gateway_ms;
+                return el('tr', { className: r === 'total' ? 'fw-semibold' : '' },
+                    celula(r === 'total' ? 'Total' : 'gw-' + r), celula(m.req_por_s),
+                    celula(m.status['2xx']), celula(m.status['401']), celula(m.status['429']),
+                    el('td', { className: m.status['5xx'] ? 'text-danger' : '' }, String(m.status['5xx']) + (m.requisicoes ? ' (' + m.taxa_erro_5xx_pct + '%)' : '')),
+                    celula(l.p50 == null ? '—' : l.p50 + ' / ' + l.p95 + ' / ' + l.p99),
+                    celula(c.p50 == null ? '—' : c.p50 + ' / ' + c.p95), celula(m.controlador_ms.p95),
+                    el('td', { className: m.degradado_pct ? 'text-warning-emphasis' : '' }, m.degradado_pct + '%'));
+            }));
+        } catch (e) { if (e.message !== 'sessao') { tb.replaceChildren(vazio('Indisponível.', 10)); } }
+    }
+
+    // ---------- clientes ----------
+    async function carregarClientes() {
+        if (!PODE_CLIENTES) { return; }
+        const tb = $('gwClientes');
+        try {
+            const { status, corpo } = await api('GET', '/api/gw/consumers');
+            if (status !== 200) { tb.replaceChildren(vazio(textoErro(corpo, status), 9)); return; }
+            if (!corpo.clientes.length) { tb.replaceChildren(vazio('Nenhum cliente ativo. Crie uma chave acima.', 9)); return; }
+            tb.replaceChildren(...corpo.clientes.map((c) => {
+                const u = usoClientes[c.nome] || {};
+                const acoes = el('td', {});
+                if (c.ativa && (ADMIN || c.dono_id === EU)) {
+                    const b = el('button', { type: 'button', className: 'btn btn-outline-danger btn-sm py-0' }, 'Revogar');
+                    b.addEventListener('click', () => pedirConfirmacao('Revogar a chave do cliente ' + c.nome,
+                        'a chave ' + c.chave + ' passa a receber 401 nas duas réplicas (também no modo degradado). Não tem volta: para voltar, crie outra chave.',
+                        () => api('DELETE', '/api/gw/consumers/' + c.id, undefined, idem())));
+                    acoes.append(b);
+                }
+                const tr = el('tr', {}, el('td', {}, el('code', {}, c.nome)), celula(c.plano), el('td', {}, el('code', {}, c.chave)));
+                if (ADMIN) { tr.append(celula(c.dono)); }
+                tr.append(celula(u.dia_usado == null ? '—' : n(u.dia_usado) + (u.dia_limite ? ' de ' + n(u.dia_limite) : '')),
+                    celula(u.aceitas_por_s_10s), celula(u.taxa == null ? '—' : n(u.taxa) + ' / ' + n(u.cota_diaria)),
+                    celula(quando(c.criada_em)), acoes);
+                return tr;
+            }));
+        } catch (e) { if (e.message !== 'sessao') { tb.replaceChildren(vazio('Indisponível.', 9)); } }
+    }
+
+    // ---------- planos ----------
+    async function carregarPlanos() {
+        const { status, corpo } = await api('GET', '/api/gw/plans');
+        if (status !== 200) { return; }
+        planos = corpo.planos; soAdmin = corpo.so_admin;
+        $('gwPlano').replaceChildren(...planos.filter((p) => ADMIN || !soAdmin.includes(p.nome))
+            .map((p) => el('option', { value: p.nome }, p.nome + ' (' + p.taxa + ' req/s, rajada ' + p.rajada + (p.dia ? ', ' + n(p.dia) + '/dia' : ', sem cota diária') + ')')));
+        $('gwPlanos').replaceChildren(...planos.map((p) => {
+            if (!ADMIN) { return el('tr', {}, el('td', {}, el('code', {}, p.nome)), celula(p.taxa), celula(p.rajada), celula(p.dia ? n(p.dia) : 'sem limite'), celula('')); }
+            const ent = (v, mx) => el('input', { type: 'number', min: '0', max: String(mx), value: v == null ? '' : String(v), className: 'form-control form-control-sm py-0', style: 'max-width: 7rem' });
+            const t = ent(p.taxa, 1000); const r = ent(p.rajada, 1000); const d = ent(p.dia, 100000000);
+            const b = el('button', { type: 'button', className: 'btn btn-outline-primary btn-sm py-0' }, 'Salvar');
+            b.addEventListener('click', () => {
+                const novo = { taxa: Number(t.value), rajada: Number(r.value), dia: d.value === '' ? null : Number(d.value) };
+                pedirConfirmacao('Alterar o plano ' + p.nome + ' para ' + novo.taxa + ' req/s, rajada ' + novo.rajada + ', ' + (novo.dia ? novo.dia + '/dia' : 'sem cota diária'),
+                    'vale para todos os clientes do plano, somando as duas réplicas. Gera uma versão nova: nginx -t, recarga do controlador e das réplicas (uma de cada vez); se algo falhar, nada muda.',
+                    () => api('PUT', '/api/gw/plans/' + encodeURIComponent(p.nome), novo));
+            });
+            return el('tr', {}, el('td', {}, el('code', {}, p.nome)), el('td', {}, t), el('td', {}, r), el('td', {}, d), el('td', {}, b));
+        }));
+    }
+    async function carregarPolitica() {
+        const { status, corpo } = await api('GET', '/api/gw/settings');
+        if (status !== 200) { return; }
+        $('gwPolitica').value = corpo.politica;
+        $('gwPoliticaInfo').textContent = 'Atual: ' + corpo.politica + (corpo.atualizado_por ? ' (por ' + corpo.atualizado_por + ' em ' + quando(corpo.atualizado_em) + ')' : '');
+    }
+
+    // ---------- versoes, log, tarefas ----------
+    async function carregarVersoes() {
+        const tb = $('gwVersoes');
+        const { status, corpo } = await api('GET', '/api/gw/versions');
+        if (status !== 200) { tb.replaceChildren(vazio(textoErro(corpo, status), 7)); return; }
+        if (!corpo.versoes.length) { tb.replaceChildren(vazio('Nenhuma versão aplicada pelo console ainda.', 7)); return; }
+        tb.replaceChildren(...corpo.versoes.map((v, i) => {
+            const acoes = el('td', {});
+            if (i === 0) { acoes.append(el('span', { className: 'badge bg-success' }, 'Atual')); } else if (ADMIN) {
+                const b = el('button', { type: 'button', className: 'btn btn-outline-warning btn-sm py-0' }, 'Restaurar');
+                b.addEventListener('click', () => pedirConfirmacao('Restaurar planos e política da versão ' + v.versao,
+                    'cria uma versão nova com os planos e a política de ' + v.versao + '. Os clientes continuam os de agora (revogados não voltam).',
+                    () => api('POST', '/api/gw/restore', { versao: v.versao })));
+                acoes.append(b);
+            }
+            return el('tr', {}, el('td', {}, el('code', {}, v.versao)), celula(quando(v.criada_em)), celula(v.usuario), celula(v.nota),
+                celula(v.politica), celula(v.clientes_ativos), acoes);
+        }));
+    }
+    async function carregarLog() {
+        const tb = $('gwLog');
+        const f = $('gwFiltro').value.trim();
+        if (f && !/^[A-Za-z0-9._:\/-]{0,40}$/.test(f)) { tb.replaceChildren(vazio('Filtro inválido: use letras, números e . _ : / -', 9)); return; }
+        try {
+            const { status, corpo } = await api('GET', '/api/gw/logs?pagina=' + pagina + '&por_pagina=25' + (f ? '&filtro=' + encodeURIComponent(f) : ''));
+            if (status !== 200) { tb.replaceChildren(vazio(textoErro(corpo, status), 9)); return; }
+            $('gwPagina').textContent = pagina + ' de ' + Math.max(1, Math.ceil(corpo.total / 25)) + ' (' + corpo.total + ' linhas)';
+            if (!corpo.linhas.length) { tb.replaceChildren(vazio('Nenhuma linha.', 9)); return; }
+            tb.replaceChildren(...corpo.linhas.map((l) => {
+                const tr = el('tr', {}, celula(quando(l.t)), celula(l.replica));
+                if (PAPEL !== 'Leitor') { tr.append(celula(l.ip)); }
+                tr.append(celula(l.met + ' ' + l.uri), el('td', { className: l.st >= 500 ? 'text-danger' : (l.st === 429 ? 'text-warning-emphasis' : '') }, String(l.st)),
+                    celula(Math.round(l.rt * 1000)), celula(l.cli || ''), celula(l.modo || ''), el('td', {}, el('code', {}, (l.rid || '').slice(0, 8))));
+                return tr;
+            }));
+        } catch (e) { if (e.message !== 'sessao') { tb.replaceChildren(vazio('Indisponível.', 9)); } }
+    }
+    async function carregarTarefas() {
+        const tb = $('gwTarefas');
+        const { status, corpo } = await api('GET', '/api/gw/tasks');
+        if (status !== 200) { tb.replaceChildren(vazio(textoErro(corpo, status), 8)); return; }
+        if (!corpo.tarefas.length) { tb.replaceChildren(vazio('Nenhuma tarefa.', 8)); return; }
+        tb.replaceChildren(...corpo.tarefas.slice(0, 10).map((t) => el('tr', {}, celula('#' + t.id), celula(TIPO[t.tipo] || t.tipo), celula(t.alvo),
+            el('td', {}, selo(TAREFA, t.estado)), celula(t.usuario), celula(t.versao || ''), celula(quando(t.criada_em)), celula(t.mensagem || ''))));
+    }
+
+    // ---------- confirmacao e execucao ----------
+    function pedirConfirmacao(titulo, consequencia, acao) {
+        const ok = el('button', { type: 'button', className: 'btn btn-warning btn-sm me-2' }, 'Confirmar');
+        const cancelar = el('button', { type: 'button', className: 'btn btn-outline-secondary btn-sm' }, 'Cancelar');
+        ok.addEventListener('click', () => executar(titulo, acao));
+        cancelar.addEventListener('click', () => $('gwAviso').replaceChildren());
+        $('gwAviso').replaceChildren(el('div', { className: 'alert alert-warning mb-3', role: 'alertdialog', 'aria-label': 'Confirmação da ação' },
+            el('div', {}, el('strong', {}, 'Confirmar: '), titulo),
+            el('div', {}, 'Servidor: servidor-debian · Serviço: gateway (réplicas gw-a e gw-b + controlador)'),
+            el('div', { className: 'mb-2' }, 'Consequência: ' + consequencia), ok, cancelar));
+        ok.focus();
+    }
+    async function executar(titulo, acao) {
+        mensagem('info', 'Aplicando', titulo + ' — validando e recarregando as réplicas…');
+        let r;
+        try { r = await acao(); } catch (e) { if (e.message !== 'sessao') { mensagem('erro', 'Falha', 'Não foi possível contatar o console.'); } return; }
+        if (r.status === 200 || r.status === 201) {
+            const t = r.corpo.tarefa;
+            if (r.corpo.chave) { mostrarChave(r.corpo.cliente.nome, r.corpo.chave); }
+            mensagem('sucesso', t ? 'Tarefa #' + t.id + ' concluída' : 'Concluído', titulo + (t && t.versao ? ' — versão ' + t.versao + ' no ar.' : '.') + (r.corpo.repeticao ? ' (repetição: ' + r.corpo.aviso + ')' : ''));
+        } else {
+            mensagem('erro', 'Recusado (HTTP ' + r.status + ')', textoErro(r.corpo, r.status));
+        }
+        recarregar(true);
+    }
+    function mostrarChave(nome, chave) {
+        chaveMostrada = chave;
+        $('gwChaveNome').textContent = nome; $('gwChaveValor').textContent = chave;
+        $('gwChaveBox').classList.remove('d-none');
+    }
+    $('gwChaveCopiar').addEventListener('click', async () => {
+        if (!chaveMostrada) { return; }
+        try { await navigator.clipboard.writeText(chaveMostrada); $('gwChaveCopiar').textContent = 'Copiada'; } catch (e) { $('gwChaveCopiar').textContent = 'Selecione e copie'; }
+        setTimeout(() => { $('gwChaveCopiar').textContent = 'Copiar'; }, 3000);
+    });
+    $('gwChaveFechar').addEventListener('click', () => { chaveMostrada = null; $('gwChaveValor').textContent = ''; $('gwChaveBox').classList.add('d-none'); });
+
+    // ---------- eventos ----------
+    $('gwForm').addEventListener('submit', (ev) => {
+        ev.preventDefault();
+        const nome = $('gwNome').value.trim(); const plano = $('gwPlano').value;
+        if (!/^[a-z][a-z0-9-]{1,30}$/.test(nome)) { mensagem('erro', 'Entrada inválida', 'Nome: minúsculas, números e hífen, 2 a 31, começando por letra.'); return; }
+        const k = idem();
+        const p = planos.find((x) => x.nome === plano) || {};
+        pedirConfirmacao('Criar a chave do cliente ' + nome + ' no plano ' + plano,
+            'o cliente passa a acessar /v1 nas duas réplicas com limite global de ' + p.taxa + ' req/s (rajada ' + p.rajada + ')' + (p.dia ? ' e ' + p.dia + ' req/dia' : '') + '. A chave aparece uma única vez.',
+            () => api('POST', '/api/gw/consumers', { nome: nome, plano: plano }, k));
+    });
+    $('gwPoliticaSalvar').addEventListener('click', () => {
+        const v = $('gwPolitica').value;
+        const txt = { local_dividido: 'se o controlador cair, cada réplica segue com metade do limite (soma ≤ limite global); a cota diária fica sem contagem durante a falha.',
+            fechado: 'se o controlador cair, /v1 responde 503 nas duas réplicas (segurança acima de disponibilidade).',
+            local_cheio: 'SÓ PARA DEMONSTRAÇÃO: se o controlador cair, cada réplica aplica o limite inteiro e um cliente consegue até 2× o limite.' };
+        pedirConfirmacao('Aplicar a política de falha ' + v, txt[v], () => api('PUT', '/api/gw/settings', { politica: v }));
+    });
+    $('gwReaplicar').addEventListener('click', () => pedirConfirmacao('Reaplicar a configuração do console',
+        'gera de novo a configuração a partir do banco e recarrega controlador e réplicas (nginx -t antes; reverte se falhar). Clientes criados fora do console são removidos.',
+        () => api('POST', '/api/gw/apply')));
+    $('gwAtualizar').addEventListener('click', () => recarregar(true));
+    $('gwJanela').addEventListener('change', carregarMetricas);
+    $('gwFiltrar').addEventListener('click', () => { pagina = 1; carregarLog(); });
+    $('gwAnt').addEventListener('click', () => { if (pagina > 1) { pagina -= 1; carregarLog(); } });
+    $('gwProx').addEventListener('click', () => { pagina += 1; carregarLog(); });
+
+    if (!PODE_CLIENTES) { $('gwClientesCard').classList.add('d-none'); }
+    if (!ADMIN) { $('gwColDono').classList.add('d-none'); } else {
+        $('gwReaplicar').classList.remove('d-none'); $('gwPolitica').disabled = false; $('gwPoliticaSalvar').classList.remove('d-none');
+    }
+    if (PAPEL === 'Leitor') { $('gwColIp').classList.add('d-none'); }
+    $('gwTituloClientes').textContent = ADMIN ? 'Clientes e chaves de API (todos)' : 'Meus clientes e chaves de API';
+
+    async function recarregar(tudo) {
+        carregarStatus();
+        await carregarMetricas();
+        carregarClientes();
+        if (tudo || ciclo % 3 === 0) { carregarTarefas(); carregarVersoes(); carregarLog(); carregarPolitica(); }
+        if (tudo) { carregarPlanos(); }
+    }
+    function abrir() {
+        recarregar(true);
+        if (!timer) { timer = setInterval(() => { if (!secao.classList.contains('d-none')) { ciclo += 1; recarregar(false); } }, 5000); }
+    }
+    const link = document.querySelector('a[href="#sec-gw"]');
+    if (link) { link.addEventListener('click', abrir); }
+})();
+</script>

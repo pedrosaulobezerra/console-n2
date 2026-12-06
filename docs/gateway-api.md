@@ -1,6 +1,6 @@
 # Desenho: Gateway de APIs (serviço exclusivo, incremento 4)
 
-Versão 0.3 (06/12/2026; commit 1 aplicado em `d6e470e`, commit 2 testado). **Aprovado pelo usuário e pelo Prof. Matias** (item 12 da lista de serviços exclusivos do enunciado: *"Autenticação e cotas globais entre réplicas; demonstrar limite compartilhado e comportamento na falha do controlador"*). A v0.2 reorganiza o desenho em torno desses três pontos. Depois do commit 1, vira `docs/gateway-api.md` no repositório e as decisões da seção 10 viram ADRs.
+Versão 0.4 (06/12/2026; commits 1 `d6e470e` e 2 `2ddebac` aplicados; commit 3 testado). **Aprovado pelo usuário e pelo Prof. Matias** (item 12 da lista de serviços exclusivos do enunciado: *"Autenticação e cotas globais entre réplicas; demonstrar limite compartilhado e comportamento na falha do controlador"*). A v0.2 reorganiza o desenho em torno desses três pontos. Depois do commit 1, vira `docs/gateway-api.md` no repositório e as decisões da seção 10 viram ADRs.
 
 ## 1. Resumo
 
@@ -145,12 +145,15 @@ Cada perfil roda 3 vezes e o relatório usa a mediana. **Critérios de parada** 
 
 | `/api/gw/...` | Admin | Operador | Leitor |
 |---|---|---|---|
-| `GET status` (réplicas, controlador, modo), `metrics`, `plans`, `routes` | sim | sim | sim |
+| `GET status` (réplicas, controlador, API, versão do banco × servida), `metrics`, `plans`, `routes`, `settings`, `versions` | sim | sim | sim |
 | `GET logs` | sim | sim | sim (sem IP de origem) |
 | `GET consumers` (com uso global de cada um) | todos | os seus | 403 |
-| `POST consumers` (chave mostrada uma vez) / `DELETE consumers/<id>` | sim / qualquer | sim / os seus | 403 |
-| `PUT plans/<nome>`, `PUT settings` (política de falha) | sim | 403 | 403 |
-| `GET versions` / `POST restore` | sim / sim | sim / 403 | sim / 403 |
+| `POST consumers` (chave mostrada uma vez; plano `experimento` só Admin) / `DELETE consumers/<id>` | sim / qualquer | sim / os seus (alheio = 404) | 403 |
+| `PUT plans/<nome>`, `PUT settings` (política de falha), `POST restore`, `POST apply` (reaplicar) | sim | 403 | 403 |
+| `GET tasks` | todas | as suas | as suas |
+| `POST inventario` (grava o instantâneo agora; também roda sozinho a cada 60 s) | sim | sim | 403 |
+
+**Versões:** as aplicadas pelo console se chamam `c1, c2, …` e ficam numa tabela imutável. A ferramenta `console-gw-chaves` continua existindo só para testes e emergência; o que ela aplica recebe `g<n>` e a aba mostra **divergência** até o Admin clicar em "Reaplicar configuração".
 
 **Auditoria:** os ganchos atuais registram todo POST/PUT/DELETE e as recusas. O patch tira o polling (`/api/gw/status`, `/api/gw/metrics`) e audita `GET /api/gw/consumers`.
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""console-gw-chaves: ferramenta PROVISORIA (commit 2) para gerir clientes, planos e politica do gateway.
+"""console-gw-chaves: ferramenta de TESTE/EMERGENCIA para clientes, planos e politica do gateway.
 
-No commit 3 o console passa a fazer isso pela aba "Gateway" (banco + executor). Roda como root.
+Desde o commit 3 a gestao oficial e a aba "Gateway" do console (banco + executor). Roda como root.
 
   console-gw-chaves listar
   console-gw-chaves criar <nome> <plano> [--json]     mostra a chave UMA vez
@@ -48,7 +48,7 @@ def salvar(g):
 
 
 def proxima_versao(g):
-    n = int(str(g.get("versao", "g0")).lstrip("g") or 0) + 1
+    n = int("".join(ch for ch in str(g.get("versao", "g0")) if ch.isdigit()) or 0) + 1
     return f"g{n}"
 
 
@@ -72,6 +72,9 @@ def main():
     g = carregar()
     anterior = json.loads(json.dumps(g))
     cmd = a[0]
+    if cmd in ("criar", "revogar", "politica", "aplicar") and g.get("origem") == "console":
+        print("AVISO: a configuracao e gerida pelo console (aba Gateway). Mudancas feitas aqui valem ate a "
+              "proxima aplicacao pelo console; use so para testes.", file=sys.stderr)
     if cmd == "listar":
         print(f"versao {g['versao']}  politica {g['politica']}")
         for n, p in g["planos"].items():
@@ -114,8 +117,11 @@ def main():
     elif cmd == "aplicar":
         aplicar(g, anterior)
     elif cmd == "estado":
-        with urllib.request.urlopen(f"http://{rn.CONTROLADOR}/estado", timeout=3) as f:
-            print(json.dumps(json.load(f), ensure_ascii=False, indent=1))
+        try:
+            with urllib.request.urlopen(f"http://{rn.CONTROLADOR}/estado", timeout=3) as f:
+                print(json.dumps(json.load(f), ensure_ascii=False, indent=1))
+        except OSError:
+            sys.exit("controlador indisponivel (parado ou ainda subindo: espere 1 s e tente de novo)")
     else:
         sys.exit(__doc__)
 

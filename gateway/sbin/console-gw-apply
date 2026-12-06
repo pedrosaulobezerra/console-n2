@@ -1,0 +1,80 @@
+#!/usr/bin/python3 -I
+"""console-gw-apply <tarefa>: aplica a configuracao do gateway gerada pelo console (roda como root via sudo).
+
+Le /var/lib/console-n2/staging/gw-<tarefa>.json (sem seguir link, dono consolesvc, ate 256 KiB),
+valida pela lista permitida (render_nginx.normalizar), aplica com gw_aplicar (nginx -t, troca atomica,
+controlador, reload escalonado, reversao automatica) e atualiza /etc/console-gw/gestao.json.
+Ultima linha da saida: JSON {"ok": bool, "versao": ..., "mensagem": ...}.
+"""
+import json
+import os
+import pwd
+import re
+import stat
+import sys
+
+sys.path.insert(0, "/usr/local/lib/console-gw")
+import gw_aplicar  # noqa: E402
+import render_nginx as rn  # noqa: E402
+
+STAGING = "/var/lib/console-n2/staging"
+GESTAO = "/etc/console-gw/gestao.json"
+MAX = 256 * 1024
+
+
+def fim(ok, mensagem, versao=None, codigo=None):
+    print(json.dumps({"ok": ok, "versao": versao, "mensagem": mensagem}, ensure_ascii=False))
+    sys.exit(0 if ok else (codigo or 1))
+
+
+def main():
+    if os.geteuid() != 0:
+        fim(False, "precisa rodar como root (sudo)", codigo=2)
+    if len(sys.argv) != 2 or not re.fullmatch(r"[0-9]{1,9}", sys.argv[1]):
+        fim(False, "uso: console-gw-apply <tarefa numerica>", codigo=2)
+    caminho = os.path.join(STAGING, f"gw-{sys.argv[1]}.json")
+    try:
+        fd = os.open(caminho, os.O_RDONLY | os.O_NOFOLLOW)
+    except OSError as e:
+        fim(False, f"staging inacessivel: {e.strerror}", codigo=2)
+    with os.fdopen(fd, "rb") as f:
+        st = os.fstat(f.fileno())
+        if not stat.S_ISREG(st.st_mode) or st.st_size > MAX:
+            fim(False, "staging nao e arquivo regular ou e grande demais", codigo=2)
+        if st.st_uid != pwd.getpwnam("consolesvc").pw_uid:
+            fim(False, "staging nao pertence ao consolesvc", codigo=2)
+        try:
+            cfg = json.loads(f.read().decode("utf-8"))
+        except (UnicodeDecodeError, ValueError):
+            fim(False, "staging nao e JSON valido", codigo=2)
+    if not isinstance(cfg, dict) or not re.fullmatch(r"c[0-9]{1,6}", str(cfg.get("versao", ""))):
+        fim(False, "versao do console invalida", codigo=2)
+    permitidos = {"versao", "politica", "planos", "consumidores"}
+    if set(cfg) - permitidos:
+        fim(False, f"campos nao permitidos: {sorted(set(cfg) - permitidos)}", codigo=2)
+    try:
+        limpo = rn.normalizar(cfg)
+    except (ValueError, KeyError, TypeError) as e:
+        fim(False, f"recusado pela lista permitida: {e}", codigo=2)
+    prefixos = {c["hash"]: c.get("prefixo", "????????") for c in cfg.get("consumidores", [])}
+    for p in prefixos.values():
+        if not re.fullmatch(r"[0-9a-f]{8}|\?{8}", str(p)):
+            fim(False, "prefixo de chave invalido", codigo=2)
+    try:
+        versao = gw_aplicar.aplicar(cfg, log=lambda s: print(s, file=sys.stderr))
+    except gw_aplicar.FalhaAplicacao as e:
+        fim(False, str(e))
+    gestao = {"versao": limpo["versao"], "politica": limpo["politica"], "planos": limpo["planos"],
+              "consumidores": [{"nome": c["nome"], "plano": c["plano"], "hash": c["hash"],
+                                "prefixo": prefixos[c["hash"]], "ativa": True} for c in limpo["consumidores"]],
+              "origem": "console"}
+    tmp = GESTAO + ".novo"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(gestao, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, GESTAO)
+    fim(True, f"versao {versao} aplicada nas replicas a e b e no controlador", versao)
+
+
+if __name__ == "__main__":
+    main()

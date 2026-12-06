@@ -1,0 +1,144 @@
+#!/usr/bin/python3 -I
+"""console-gw-read: leitura (somente) dos logs JSON das replicas do gateway. Roda como root via sudo.
+
+  console-gw-read metrics <janela_s>                    agregados da janela (10..3600 s)
+  console-gw-read log <pagina> <por_pagina> [filtro]    linhas mais recentes primeiro (filtro: [A-Za-z0-9._:/-]{0,40})
+Saida: JSON. Le no maximo os ultimos 8 MiB de cada arquivo.
+"""
+import json
+import math
+import os
+import re
+import sys
+import time
+from datetime import datetime
+
+LOGS = {"a": "/var/log/console-gw/a.access.json", "b": "/var/log/console-gw/b.access.json"}
+CAUDA = 8 * 1024 * 1024
+FILTRO_RE = re.compile(r"^[A-Za-z0-9._:/-]{0,40}$")
+CAMPOS_LOG = ("t", "replica", "ip", "met", "uri", "st", "rt", "cli", "modo", "mot", "rid")
+
+
+def erro(msg):
+    print(msg, file=sys.stderr)
+    sys.exit(2)
+
+
+def ler_cauda(caminho):
+    try:
+        with open(caminho, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            tam = f.tell()
+            f.seek(max(0, tam - CAUDA))
+            dados = f.read()
+    except OSError:
+        return []
+    linhas = dados.decode("utf-8", "replace").splitlines()
+    if tam > CAUDA and linhas:
+        linhas = linhas[1:]          # primeira pode estar cortada
+    out = []
+    for l in linhas:
+        try:
+            out.append(json.loads(l))
+        except ValueError:
+            pass
+    return out
+
+
+def instante(reg):
+    try:
+        return datetime.fromisoformat(reg["t"]).timestamp()
+    except (KeyError, ValueError):
+        return None
+
+
+def pct(v, p):
+    if not v:
+        return None
+    v = sorted(v)
+    k = max(0, min(len(v) - 1, math.ceil(p / 100 * len(v)) - 1))   # posto mais proximo
+    return round(v[k], 1)
+
+
+def soma_urt(urt):
+    try:
+        return sum(float(x) for x in str(urt).replace(" ", "").split(",") if x not in ("", "-"))
+    except ValueError:
+        return None
+
+
+def agregar(regs, agora, janela):
+    def novo():
+        return {"n": 0, "2xx": 0, "401": 0, "429": 0, "5xx": 0, "outros": 0, "degradado": 0,
+                "_rt": [], "_custo": [], "_ctl": [], "_cli": {}}
+    grupos = {"a": novo(), "b": novo(), "total": novo()}
+    for reg in regs:
+        t = instante(reg)
+        if t is None or t < agora - janela or not str(reg.get("uri", "")).startswith("/v1/"):
+            continue
+        for g in (grupos.get(reg.get("replica")), grupos["total"]):
+            if g is None:
+                continue
+            g["n"] += 1
+            st = int(reg.get("st", 0))
+            k = "2xx" if 200 <= st < 300 else "401" if st == 401 else "429" if st == 429 else "5xx" if st >= 500 else "outros"
+            g[k] += 1
+            if reg.get("modo") == "degradado":
+                g["degradado"] += 1
+            rt = float(reg.get("rt", 0)) * 1000
+            if st == 200:
+                g["_rt"].append(rt)
+                u = soma_urt(reg.get("urt"))
+                if u is not None:
+                    g["_custo"].append(max(0.0, rt - u * 1000))
+            c = soma_urt(reg.get("ctl"))
+            if c is not None and reg.get("ctl") not in ("", None):
+                g["_ctl"].append(c * 1000)
+            cli = reg.get("cli") or "(sem cliente)"
+            g["_cli"][cli] = g["_cli"].get(cli, 0) + 1
+    out = {}
+    for nome, g in grupos.items():
+        out[nome] = {
+            "requisicoes": g["n"], "req_por_s": round(g["n"] / janela, 2),
+            "status": {k: g[k] for k in ("2xx", "401", "429", "5xx", "outros")},
+            "taxa_erro_5xx_pct": round(100 * g["5xx"] / g["n"], 2) if g["n"] else 0.0,
+            "degradado_pct": round(100 * g["degradado"] / g["n"], 1) if g["n"] else 0.0,
+            "latencia_ms": {"p50": pct(g["_rt"], 50), "p95": pct(g["_rt"], 95), "p99": pct(g["_rt"], 99)},
+            "custo_gateway_ms": {"p50": pct(g["_custo"], 50), "p95": pct(g["_custo"], 95)},
+            "controlador_ms": {"p50": pct(g["_ctl"], 50), "p95": pct(g["_ctl"], 95)},
+            "top_clientes": sorted(g["_cli"].items(), key=lambda x: -x[1])[:5],
+        }
+    return out
+
+
+def main():
+    a = sys.argv[1:]
+    if not a:
+        erro(__doc__)
+    if a[0] == "metrics" and len(a) == 2 and a[1].isdigit() and 10 <= int(a[1]) <= 3600:
+        janela = int(a[1])
+        regs = ler_cauda(LOGS["a"]) + ler_cauda(LOGS["b"])
+        agora = time.time()
+        print(json.dumps({"janela_s": janela, "coletado_em": datetime.now().astimezone().isoformat(timespec="seconds"),
+                          "origem": "log JSON das replicas a e b (/var/log/console-gw)",
+                          "unidades": "latencia em ms (tempo total no gateway; custo = total - tempo da API)",
+                          **agregar(regs, agora, janela)}, ensure_ascii=False))
+    elif a[0] == "log" and len(a) in (3, 4) and a[1].isdigit() and a[2].isdigit():
+        pagina, por = max(1, int(a[1])), min(100, max(1, int(a[2])))
+        filtro = a[3] if len(a) == 4 else ""
+        if not FILTRO_RE.match(filtro):
+            erro("filtro invalido")
+        regs = ler_cauda(LOGS["a"]) + ler_cauda(LOGS["b"])
+        regs.sort(key=lambda r: (instante(r) or 0), reverse=True)
+        if filtro:
+            regs = [r for r in regs if filtro in json.dumps(r, ensure_ascii=False)]
+        ini = (pagina - 1) * por
+        print(json.dumps({"total": len(regs), "pagina": pagina, "por_pagina": por, "filtro": filtro,
+                          "linhas": [{k: r.get(k) for k in CAMPOS_LOG} for r in regs[ini:ini + por]]},
+                         ensure_ascii=False))
+    else:
+        erro(__doc__)
+
+
+if __name__ == "__main__":
+    main()

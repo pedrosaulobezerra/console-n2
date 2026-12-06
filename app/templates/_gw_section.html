@@ -1,0 +1,148 @@
+<div id="sec-gw" class="tab-section d-none">
+    <h4 class="mb-1">Gateway de APIs</h4>
+    <p class="text-muted small mb-3">
+        Serviço exclusivo (item 12): duas réplicas nginx com HTTPS — <code>gw-a :8443</code> e <code>gw-b :8444</code>
+        em <code>192.168.100.10</code> e <code>192.168.56.10</code> — que consultam um controlador único
+        (<code>127.0.0.1:9200</code>) para a <strong>chave de API</strong> e a <strong>cota global</strong> somada entre as réplicas.
+        Se o controlador falha, cada réplica segue a <strong>política de falha</strong>.
+    </p>
+
+    <div class="card mb-3">
+        <div class="card-body">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <span id="gwRepA" class="badge bg-secondary">Réplica a: …</span>
+                <span id="gwRepB" class="badge bg-secondary">Réplica b: …</span>
+                <span id="gwCtl" class="badge bg-secondary">Controlador: …</span>
+                <span id="gwApi" class="badge bg-secondary">API: …</span>
+                <span id="gwVersao" class="badge bg-light text-dark border">Versão: …</span>
+                <span id="gwDesatualizado" class="badge bg-warning text-dark d-none">Dados desatualizados: 3 ciclos sem resposta</span>
+                <button type="button" id="gwReaplicar" class="btn btn-outline-secondary btn-sm ms-auto d-none">Reaplicar configuração</button>
+                <button type="button" id="gwAtualizar" class="btn btn-outline-secondary btn-sm">Atualizar</button>
+            </div>
+            <div id="gwDivergente" class="small mt-2 text-danger d-none"></div>
+        </div>
+    </div>
+
+    <div id="gwAviso" aria-live="polite"></div>
+
+    <div class="card mb-3">
+        <div class="card-header d-flex flex-wrap align-items-center gap-2">
+            <strong>Métricas</strong>
+            <span class="small text-muted">— últimos
+                <select id="gwJanela" class="form-select form-select-sm d-inline-block w-auto py-0">
+                    <option value="60">1 min</option><option value="300" selected>5 min</option><option value="900">15 min</option>
+                </select>
+                · origem: log JSON das réplicas · tempos em ms</span>
+            <span id="gwColeta" class="small text-muted ms-auto"></span>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead><tr><th>Réplica</th><th>Req/s</th><th>2xx</th><th>401</th><th>429</th><th>5xx</th><th>Latência p50 / p95 / p99</th><th>Custo do gateway p50 / p95</th><th>Controlador p95</th><th>Modo degradado</th></tr></thead>
+                <tbody id="gwMetricas"></tbody>
+            </table>
+        </div>
+        <div class="card-body border-top small text-muted">
+            <strong>Custo do gateway</strong> = tempo total na réplica − tempo da API (inclui TLS, consulta ao controlador e repasse).
+            Linhas só de requisições em <code>/v1/</code>.
+        </div>
+    </div>
+
+    <div class="card mb-3" id="gwClientesCard">
+        <div class="card-header"><strong id="gwTituloClientes">Clientes e chaves de API</strong></div>
+        <div class="card-body border-bottom" id="gwCriarBox">
+            <form id="gwForm" autocomplete="off" novalidate>
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-5">
+                        <label for="gwNome" class="form-label small mb-0">Nome do cliente</label>
+                        <input id="gwNome" class="form-control form-control-sm" maxlength="31" placeholder="ex.: app-inventario">
+                    </div>
+                    <div class="col-md-4">
+                        <label for="gwPlano" class="form-label small mb-0">Plano</label>
+                        <select id="gwPlano" class="form-select form-select-sm"></select>
+                    </div>
+                    <div class="col-md-3"><button type="submit" class="btn btn-primary btn-sm">Criar chave</button></div>
+                </div>
+                <div class="form-text">Minúsculas, números e hífen (2 a 31). A chave aparece <strong>uma única vez</strong>; o console guarda só o prefixo e o hash.</div>
+            </form>
+        </div>
+        <div class="card-body border-bottom d-none" id="gwChaveBox">
+            <div class="alert alert-success mb-0">
+                <div><strong>Chave do cliente <span id="gwChaveNome"></span>:</strong> <code id="gwChaveValor"></code>
+                    <button type="button" id="gwChaveCopiar" class="btn btn-outline-secondary btn-sm py-0 ms-2">Copiar</button>
+                    <button type="button" id="gwChaveFechar" class="btn btn-outline-secondary btn-sm py-0 ms-1">Já guardei</button></div>
+                <div class="small mt-1">Ela não será mostrada de novo. Uso: <code>curl -H "X-Api-Key: &lt;chave&gt;" https://gw.empresa.test:8443/v1/servicos</code></div>
+            </div>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead><tr><th>Cliente</th><th>Plano</th><th>Chave</th><th id="gwColDono">Dono</th><th>Uso hoje</th><th>Aceitas/s (10 s)</th><th>Recusas (taxa / dia)</th><th>Criado</th><th>Ações</th></tr></thead>
+                <tbody id="gwClientes"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="row g-3 mb-3">
+        <div class="col-lg-7">
+            <div class="card h-100">
+                <div class="card-header"><strong>Planos</strong> <span class="small text-muted">— limites globais (soma das réplicas)</span></div>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead><tr><th>Plano</th><th>Taxa (req/s)</th><th>Rajada</th><th>Volume/dia</th><th></th></tr></thead>
+                        <tbody id="gwPlanos"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-5">
+            <div class="card h-100">
+                <div class="card-header"><strong>Política na falha do controlador</strong></div>
+                <div class="card-body small">
+                    <select id="gwPolitica" class="form-select form-select-sm mb-2" disabled>
+                        <option value="local_dividido">local_dividido — continua; limite local = taxa ÷ 2 por réplica</option>
+                        <option value="fechado">fechado — 503 para tudo em /v1</option>
+                        <option value="local_cheio">local_cheio — só para demonstrar: cada réplica com o limite inteiro</option>
+                    </select>
+                    <button type="button" id="gwPoliticaSalvar" class="btn btn-warning btn-sm d-none">Aplicar política</button>
+                    <div id="gwPoliticaInfo" class="text-muted mt-2"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header"><strong>Versões da configuração</strong> <span class="small text-muted">— restaurar volta planos e política; clientes revogados nunca voltam</span></div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead><tr><th>Versão</th><th>Quando</th><th>Por</th><th>Nota</th><th>Política</th><th>Clientes</th><th>Ações</th></tr></thead>
+                <tbody id="gwVersoes"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header d-flex flex-wrap align-items-center gap-2">
+            <strong>Log das réplicas</strong>
+            <input id="gwFiltro" class="form-control form-control-sm w-auto ms-auto" maxlength="40" placeholder="filtro (ex.: 429, degradado, app-x)">
+            <button type="button" id="gwFiltrar" class="btn btn-outline-secondary btn-sm">Filtrar</button>
+            <button type="button" id="gwAnt" class="btn btn-outline-secondary btn-sm">‹</button>
+            <span id="gwPagina" class="small">1</span>
+            <button type="button" id="gwProx" class="btn btn-outline-secondary btn-sm">›</button>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0 small">
+                <thead><tr><th>Quando</th><th>Réplica</th><th id="gwColIp">Origem</th><th>Requisição</th><th>Status</th><th>ms</th><th>Cliente</th><th>Modo</th><th>ID</th></tr></thead>
+                <tbody id="gwLog"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header"><strong>Últimas tarefas do gateway</strong></div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead><tr><th>Tarefa</th><th>Tipo</th><th>Alvo</th><th>Estado</th><th>Solicitante</th><th>Versão</th><th>Criada</th><th>Resultado</th></tr></thead>
+                <tbody id="gwTarefas"></tbody>
+            </table>
+        </div>
+    </div>
+</div>

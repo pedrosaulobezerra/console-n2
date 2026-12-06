@@ -121,6 +121,8 @@ def aplicar(cfg: dict, log=print) -> str:
             if t.returncode != 0:
                 raise FalhaAplicacao(f"nginx -t recusou a replica {r}: {t.stderr.strip()[:400]}")
         log(f"validado: nginx -t ok nas replicas a e b (versao {versao}, politica {c['politica']})")
+        anteriores = {r: versao_replica(r) for r in rn.REPLICAS}   # para confirmar a reversao
+        ctl_anterior = versao_controlador() if ativo("console-gw-ctl") else None
         guardados = []
         for rel in ARQUIVOS:
             atual = os.path.join(ETC, rel)
@@ -151,7 +153,15 @@ def aplicar(cfg: dict, log=print) -> str:
                 _instalar(os.path.join(ant, rel), os.path.join(ETC, rel), *_modo(rel))
             if ativo("console-gw-ctl"):
                 _run("systemctl", "reload", "console-gw-ctl")
+                if ctl_anterior and not _esperar(versao_controlador, ctl_anterior):
+                    log(f"AVISO: controlador nao confirmou a volta para {ctl_anterior}")
             for r in rn.REPLICAS:
-                _run("systemctl", "reload", f"console-gw@{r}")
+                rr = _run("systemctl", "reload", f"console-gw@{r}")
+                # so responde REVERTIDO depois que a replica serve de novo a versao anterior
+                if rr.returncode == 0 and anteriores.get(r):
+                    if _esperar(lambda: versao_replica(r), anteriores[r]) and workers_antigos_sairam(r):
+                        log(f"replica {r}: de volta na versao {anteriores[r]}")
+                    else:
+                        log(f"AVISO: replica {r} nao confirmou a volta para {anteriores[r]}")
             raise FalhaAplicacao(f"REVERTIDO: {e}") from e
     return versao

@@ -1,0 +1,16 @@
+T-GW-05 - papeis e auditoria do gateway
+Data/hora : 2026-12-06T13:35:03-03:00
+Commit    : 2ddebac   Host: servidor-debian   
+
+Usuarios  : admin (admin), operador (operador), leitor (leitor)
+[OK] P1 - Leitor le estado, metricas, planos, versoes, log e politica  {'/api/gw/status': 200, '/api/gw/metrics': 200, '/api/gw/plans': 200, '/api/gw/versions': 200, '/api/gw/logs': 200, '/api/gw/settings': 200}
+[OK] P2 - Leitor recebe 403 em clientes, planos e politica  {'GET consumers': 403, 'POST consumers': 403, 'PUT plans': 403, 'PUT settings': 403}
+[OK] P3 - Leitor ve o log sem IP de origem e as metricas sem dados por cliente  25 linhas
+[OK] P4 - Operador cria cliente e so ve os proprios  lista do operador: ['t05o-1a343d']
+[OK] P5 - Operador: cliente alheio 404 (nao revela), 403 em planos, politica, restaurar, reaplicar e plano experimento  {'DELETE do admin': 404, 'PUT plans': 403, 'PUT settings': 403, 'POST restore': 403, 'POST apply': 403, 'plano experimento': 403}
+[OK] P6 - Admin ve todos os clientes e revoga o do Operador  revogar -> HTTP 200
+[OK] P7 - auditoria registra as acoes em /api/gw e as recusas 403  HTTP 200, 8101 bytes
+[OK] P8 - Operador ve so as proprias acoes na auditoria
+[OK] P9 - a chave nao aparece na auditoria nem no journal do console  journal: 0 ocorrencias
+
+RESULTADO : 9 de 9 verificacoes OK

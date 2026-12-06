@@ -1,0 +1,16 @@
+T-GW-04 - alteracao pelo console aplicada com seguranca
+Data/hora : 2026-12-06T13:40:10-03:00
+Commit    : 2ddebac   Host: servidor-debian   
+
+Usuarios  : admin (admin), operador (operador)
+[OK] V0 - replicas a e b e controlador no ar  versao do console=c11 politica=local_dividido
+[OK] V1 - cliente criado pelo Operador: versao nova nas 2 replicas e no controlador, chave aceita nas 2  tarefa=14 versao=c12 servida={'a': 'c12', 'b': 'c12'} controlador=c12 status={'a': 200, 'b': 200}
+[OK] V2 - Admin altera o plano demo: versao nova e o controlador le o limite novo  versao=c13 demo.taxa=12
+[OK] V3 - taxa 0 recusada (400) sem gerar versao nem tocar no servidor  HTTP 400 plano demo: taxa 1..1000 e rajada 0..1000; versao continua c13
+[OK] V4 - executor root recusa staging fora da lista permitida; replicas seguem na versao anterior  rc=2 {"ok": false, "versao": null, "mensagem": "recusado pela lista permitida: consumidor invalido: x"}
+[OK] V5 - replica b fora no meio da aplicacao: servidor revertido (a continua em c13) e banco sem mudanca  HTTP 502; replica a=c13; demo.taxa no banco=12
+[OK] V5b - depois de religar a b, nenhuma divergencia entre console e servidor  servidas={'a': 'c13', 'b': 'c13', 'controlador': 'c13'}
+[OK] V6 - alteracao aplicada durante 40 req/s: todas as respostas 200 (nenhum erro no reload)  versao=c14 n=480 status={200: 480} p95=27.6 ms; reenvios em conexao nova (keep-alive fechada pelo reload)=8
+[OK] V7 - restaurar c15: versao nova, planos de volta e a chave revogada continua 401  versao=c17 status chave revogada={'a': 401, 'b': 401}
+
+RESULTADO : 9 de 9 verificacoes OK

@@ -1,0 +1,5 @@
+T-GW-BACK (backend da aba Gateway, servidor simulado)
+2026-12-06T13:35:47-03:00
+commit base: 2ddebac
+.................                                                        [100%]
+17 passed in 0.74s

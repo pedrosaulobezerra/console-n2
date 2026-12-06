@@ -137,6 +137,8 @@ app.register_blueprint(dns_bp)
 app.register_blueprint(dhcp_bp)
 from app.lab_routes import init_lab  # laboratorio virtual
 init_lab(app)
+from app.gw_routes import init_gw  # gateway de APIs (servico exclusivo)
+init_gw(app)
 if __name__ == '__main__':
     init_db()
     app.run(host='0.0.0.0', port=5000, debug=False)
