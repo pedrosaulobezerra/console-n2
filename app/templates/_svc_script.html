@@ -74,7 +74,8 @@
                 const ult = s.ultima_tarefa;
                 return el('tr', { className: sel === s.servico ? 'table-active' : '' },
                     el('td', {}, s.nome), el('td', {}, el('code', {}, s.unidade)), el('td', {}, selo(ESTADO, s.estado)),
-                    el('td', {}, (sa.ok ? 'OK — ' : 'Sem resposta — ') + (sa.detalhe || '') + (sa.ms != null ? ' (' + sa.ms + ' ms)' : '')),
+                    el('td', {}, (sa.ok ? 'OK — ' : 'Sem resposta — ') + (sa.detalhe || '') + (sa.ms != null ? ' (' + sa.ms + ' ms)' : '')
+                        + (s.servico === 'postfix' ? (s.fila ? ' · fila: ' + s.fila.total + ' mensagem(ns)' + (s.fila.por_fila.deferred ? ' (' + s.fila.por_fila.deferred + ' adiadas)' : '') : ' · fila: indisponível') : '')),
                     el('td', {}, s.pid || '—'),
                     el('td', { className: 'small' }, ult ? ('#' + ult.id + ' ' + (ult.parametros.acao || ult.parametros.parametro || '') + ' — ') : '—', ult ? selo(TAREFA, ult.estado) : ''),
                     el('td', {}, btn));

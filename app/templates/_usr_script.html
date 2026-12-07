@@ -1,0 +1,74 @@
+<script>
+(function () {
+    const $ = (id) => document.getElementById(id);
+    const secao = $('sec-usr');
+    if (!secao) { return; }
+    const EU = {{ user.username|tojson }};
+    const PERFIS = ['Admin', 'Operador', 'Leitor'];
+    function el(tag, props, ...filhos) {
+        const e = document.createElement(tag);
+        Object.entries(props || {}).forEach(([k, v]) => { if (k === 'className') { e.className = v; } else { e.setAttribute(k, v); } });
+        filhos.forEach((f) => e.append(f == null ? '' : f));
+        return e;
+    }
+    function aviso(tipo, texto) {
+        $('usrAviso').replaceChildren(el('div', { className: 'alert alert-' + tipo + ' mb-3', role: 'status' }, texto));
+    }
+    async function api(metodo, caminho, corpo) {
+        const opts = { method: metodo, headers: {} };
+        if (corpo !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(corpo); }
+        const r = await fetch(caminho, opts);
+        if (r.status === 401) { window.location.href = '/login?expirada=1'; throw new Error('sessao'); }
+        let d = {};
+        try { d = await r.json(); } catch (e) { d = { error: 'Resposta inesperada (HTTP ' + r.status + ').' }; }
+        return { status: r.status, corpo: d };
+    }
+    async function carregar() {
+        const tbody = $('usrTabela');
+        tbody.replaceChildren(el('tr', {}, el('td', { colspan: 4, className: 'text-muted' }, 'Carregando…')));
+        const { status, corpo } = await api('GET', '/api/usuarios');
+        if (status === 403) {
+            tbody.replaceChildren(el('tr', {}, el('td', { colspan: 4, className: 'text-muted' }, 'Não autorizado: ' + corpo.error)));
+            $('usrNovoCard').classList.add('d-none');
+            return;
+        }
+        tbody.replaceChildren(...corpo.itens.map((u) => {
+            const sel = el('select', { className: 'form-select form-select-sm w-auto d-inline-block', 'aria-label': 'Perfil de ' + u.usuario });
+            PERFIS.forEach((p) => { const o = el('option', { value: p }, p); if (p === u.perfil) { o.selected = true; } sel.append(o); });
+            const salvar = el('button', { type: 'button', className: 'btn btn-outline-primary btn-sm ms-1' }, 'Salvar perfil');
+            salvar.addEventListener('click', () => alterar(u, { perfil: sel.value }, 'Perfil de ' + u.usuario + ' alterado para ' + sel.value + '.'));
+            const at = el('button', { type: 'button', className: 'btn btn-sm ms-1 ' + (u.ativo ? 'btn-outline-danger' : 'btn-outline-success') }, u.ativo ? 'Desativar' : 'Reativar');
+            at.addEventListener('click', () => {
+                if (u.ativo && !window.confirm('Desativar ' + u.usuario + '? A pessoa perde o acesso na próxima requisição.')) { return; }
+                alterar(u, { ativo: !u.ativo }, u.usuario + (u.ativo ? ' desativado.' : ' reativado.'));
+            });
+            const sn = el('button', { type: 'button', className: 'btn btn-outline-secondary btn-sm ms-1' }, 'Definir senha');
+            sn.addEventListener('click', async () => {
+                const nova = window.prompt('Nova senha para ' + u.usuario + ' (mín. 10 caracteres, letras e números):');
+                if (!nova) { return; }
+                const r = await api('POST', '/api/usuarios/' + u.id + '/senha', { senha: nova });
+                aviso(r.status === 200 ? 'success' : 'danger', r.status === 200 ? 'Senha de ' + u.usuario + ' definida.' : (r.corpo.error || 'Falhou.'));
+            });
+            if (u.usuario === EU) { sel.disabled = true; salvar.disabled = true; at.disabled = true; }
+            const acoes = el('td', {}, sel, salvar, at, sn);
+            return el('tr', {}, el('td', {}, u.usuario + (u.usuario === EU ? ' (você)' : '')), el('td', {}, u.perfil),
+                el('td', {}, el('span', { className: 'badge ' + (u.ativo ? 'bg-success' : 'bg-secondary') }, u.ativo ? 'Ativo' : 'Desativado')), acoes);
+        }));
+    }
+    async function alterar(u, mudanca, ok) {
+        const r = await api('PUT', '/api/usuarios/' + u.id, mudanca);
+        aviso(r.status === 200 ? 'success' : 'danger', r.status === 200 ? ok : (r.corpo.error || 'Falhou.'));
+        carregar();
+    }
+    $('usrForm').addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const r = await api('POST', '/api/usuarios', { usuario: $('usrNome').value.trim(), perfil: $('usrPerfil').value, senha: $('usrSenha').value });
+        $('usrSenha').value = '';
+        if (r.status === 201) { aviso('success', 'Usuário ' + r.corpo.usuario + ' criado com perfil ' + r.corpo.perfil + '.'); $('usrForm').reset(); }
+        else { aviso('danger', r.corpo.error || 'Não foi possível criar.'); }
+        carregar();
+    });
+    new MutationObserver(() => { if (!secao.classList.contains('d-none')) { carregar(); } })
+        .observe(secao, { attributes: true, attributeFilter: ['class'] });
+})();
+</script>

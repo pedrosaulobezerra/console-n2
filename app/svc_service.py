@@ -126,6 +126,8 @@ def estado_servico(servico):
     d = {"servico": servico, "nome": cfg["nome"], "unidade": cfg["ativa"], "porta": cfg["porta"], "estado": estado,
          "pid": int(sh.get("MainPID") or 0) or None, "desde": sh.get("ActiveEnterTimestamp") or None, "saude": saude,
          "ultima_tarefa": resumo_tarefa(ultima) if ultima else None, "config": servico in CONFIG}
+    if servico == "postfix":
+        d["fila"] = fila_postfix()
     if servico == "ssh":
         try:
             t = _show("console-ssh-recupera.timer")
@@ -133,6 +135,21 @@ def estado_servico(servico):
         except (subprocess.SubprocessError, OSError):
             d["recuperacao_armada"] = None
     return d
+
+
+def fila_postfix():
+    """Resumo da fila do Postfix por `postqueue -j` (qualquer usuario pode consultar; nao precisa de root)."""
+    try:
+        r = subprocess.run(["/usr/sbin/postqueue", "-j"], capture_output=True, text=True, timeout=5)
+        if r.returncode != 0:
+            return None
+        msgs = [json.loads(l) for l in r.stdout.splitlines() if l.strip()]
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+    por = {}
+    for m in msgs:
+        por[m.get("queue_name", "?")] = por.get(m.get("queue_name", "?"), 0) + 1
+    return {"total": len(msgs), "por_fila": por, "origem": "postqueue -j"}
 
 
 def status_geral():

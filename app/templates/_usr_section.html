@@ -1,0 +1,26 @@
+<div id="sec-usr" class="tab-section d-none">
+    <h4 class="mb-1">Usuários e perfis</h4>
+    <p class="text-muted small mb-3">Somente o Administrador cria usuários e atribui perfis. Admin: tudo. Operador: opera serviços e tarefas no servidor do seu escopo, sem alterar configurações. Leitor: só consulta. A autorização é verificada no backend a cada requisição.</p>
+    <div id="usrAviso" aria-live="polite"></div>
+    <div class="card mb-3">
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <caption class="visually-hidden">Usuários do console</caption>
+                <thead><tr><th>Usuário</th><th>Perfil</th><th>Situação</th><th>Ações</th></tr></thead>
+                <tbody id="usrTabela"></tbody>
+            </table>
+        </div>
+    </div>
+    <div class="card mb-3" id="usrNovoCard">
+        <div class="card-header"><strong>Novo usuário</strong></div>
+        <div class="card-body">
+            <form id="usrForm" class="row g-2 align-items-end" autocomplete="off" novalidate>
+                <div class="col-md-3"><label for="usrNome" class="form-label small mb-0">Usuário</label><input id="usrNome" class="form-control form-control-sm" maxlength="32" required></div>
+                <div class="col-md-3"><label for="usrPerfil" class="form-label small mb-0">Perfil</label>
+                    <select id="usrPerfil" class="form-select form-select-sm"><option>Leitor</option><option>Operador</option><option>Admin</option></select></div>
+                <div class="col-md-3"><label for="usrSenha" class="form-label small mb-0">Senha inicial (mín. 10, letras e números)</label><input id="usrSenha" type="password" class="form-control form-control-sm" autocomplete="new-password" required></div>
+                <div class="col-md-3"><button type="submit" class="btn btn-primary btn-sm w-100">Criar usuário</button></div>
+            </form>
+        </div>
+    </div>
+</div>

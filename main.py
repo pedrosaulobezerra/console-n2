@@ -35,10 +35,12 @@ class User(UserMixin, db.Model):
     username = db.Column(db.String(50), unique=True, nullable=False)
     password_hash = db.Column(db.String(200), nullable=False)
     role = db.Column(db.String(20), nullable=False)
+    ativo = db.Column(db.Boolean, nullable=False, default=True, server_default='1')  # usuarios: desativar sem apagar
 
 @login_manager.user_loader
 def load_user(user_id):
-    return db.session.get(User, int(user_id))
+    u = db.session.get(User, int(user_id))
+    return u if u is not None and u.ativo else None  # usuarios: conta desativada perde a sessao
 
 def role_required(allowed_roles):
     def decorator(f):
@@ -70,7 +72,7 @@ def login():
         username = request.form.get('username')
         password = request.form.get('password')
         user = User.query.filter_by(username=username).first()
-        if user and check_password_hash(user.password_hash, password):
+        if user and user.ativo and check_password_hash(user.password_hash, password):  # usuarios: inativo nao entra
             login_user(user)
             return redirect(url_for('dashboard'))
         flash('Credenciais inválidas.')
@@ -139,6 +141,8 @@ app.register_blueprint(dns_bp)
 app.register_blueprint(dhcp_bp)
 from app.svc_routes import svc_bp  # modulo servicos da base
 app.register_blueprint(svc_bp)
+from app.usuarios import init_usuarios  # usuarios e perfis (so Admin)
+init_usuarios(app, User)
 from app.lab_routes import init_lab  # laboratorio virtual
 init_lab(app)
 from app.gw_routes import init_gw  # gateway de APIs (servico exclusivo)

@@ -139,6 +139,7 @@
             <li><a href="#sec-gw" class="nav-link" onclick="switchTab('sec-gw', this)">Gateway</a></li>
             <li><a href="#sec-svc" class="nav-link" onclick="switchTab('sec-svc', this)">Serviços</a></li>{# modulo servicos #}
             <li><a href="#sec-aud" class="nav-link" onclick="switchTab('sec-aud', this)">Auditoria</a></li>
+            <li><a href="#sec-usr" class="nav-link" onclick="switchTab('sec-usr', this)">Usuários</a></li>{# usuarios #}
             <li><a href="#" class="nav-link disabled text-muted">Novos serviços <span class="badge badge-parte2 ms-auto">Parte 2</span></a></li>
         </ul>
     </nav>
@@ -167,7 +168,7 @@
                 <div class="d-flex justify-content-between align-items-center mb-4">
                     <div>
                         <h4 class="fw-bold mb-1">Visão geral do servidor</h4>
-                        <span class="status-pill status-online"><span id="dot-status">●</span> Conectado • Atualizado em tempo real</span>
+                        <span id="pillStatus" class="status-pill status-online" aria-live="polite"><span id="dot-status">●</span> <span id="pillTexto">Conectado • Atualizado em tempo real</span></span>
                     </div>
                     <button class="btn btn-primary btn-sm px-3" onclick="updateMetrics()">Atualizar Agora</button>
                 </div>
@@ -321,6 +322,7 @@
             {% include '_gw_section.html' %}
             {% include '_svc_section.html' %}{# modulo servicos #}
             {% include '_aud_section.html' %}
+            {% include '_usr_section.html' %}{# usuarios #}
             <div id="sec-logs" class="tab-section d-none">
                 <h4 class="fw-bold mb-3">Logs Técnicos do Sistema</h4>
                 <div class="card-custom mb-4">
@@ -372,8 +374,11 @@
     // Polling de Métricas
     function updateMetrics() {
         fetch('/api/metrics')
-            .then(r => r.json())
+            .then(r => { if (!r.ok) { throw new Error('HTTP ' + r.status); } return r.json(); })
             .then(data => {
+                window.__falhasMetricas = 0;  // usuarios: aviso de dados desatualizados
+                document.getElementById('pillTexto').innerText = 'Conectado • coletado no servidor às ' + data.metrics.timestamp + ' (a cada 4 s)';
+                document.getElementById('pillStatus').style.filter = '';
                 const m = data.metrics;
                 document.getElementById('cpu-val').innerText = m.cpu + '%';
                 document.getElementById('cpu-bar').style.width = m.cpu + '%';
@@ -409,6 +414,13 @@
                 // Logs
                 const logBox = document.getElementById('logsTerminal');
                 logBox.innerText = data.logs.join('\n'); // modulo servicos: log tratado como texto
+            })
+            .catch(() => {
+                window.__falhasMetricas = (window.__falhasMetricas || 0) + 1;
+                if (window.__falhasMetricas >= 3) {
+                    document.getElementById('pillTexto').innerText = 'Dados desatualizados: 3 ciclos sem resposta do servidor (os valores abaixo são da última coleta)';
+                    document.getElementById('pillStatus').style.filter = 'grayscale(1)';
+                }
             });
     }
 
@@ -490,5 +502,6 @@
 {% include '_gw_script.html' %}
 {% include '_svc_script.html' %}{# modulo servicos #}
 {% include '_aud_script.html' %}
+{% include '_usr_script.html' %}{# usuarios #}
 </body>
 </html>
