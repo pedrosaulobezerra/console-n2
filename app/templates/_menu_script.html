@@ -1,0 +1,200 @@
+{# Menu lateral organizado. Incluído no dashboard.html logo depois do </ul> do menu (ainda dentro do <nav>),
+   para rodar antes de a página aparecer: agrupa os itens, põe os ícones e o botão recolher/expandir.
+   - Não muda os links: cada <a> continua com o mesmo href e o mesmo onclick="switchTab(...)".
+   - O grupo é escolhido pelo href (#sec-...). Item novo que não esteja na lista vai para "Outros";
+     itens desabilitados (Parte 2) vão para "Próximas etapas". Item escondido no HTML continua escondido.
+   - Ícones SVG embutidos (sem biblioteca externa; a rede do laboratório é isolada). #}
+<script>
+(function () {
+    var raiz = document.documentElement;
+    var CHAVE = "console-n2-menu";
+    var nav = document.querySelector("nav.sidebar");
+    var lista = nav ? nav.querySelector("ul.nav-sidebar") : null;
+    if (!lista || lista.getAttribute("data-menu-pronto")) { return; }
+    lista.setAttribute("data-menu-pronto", "1");
+    if (!raiz.getAttribute("data-menu")) { raiz.setAttribute("data-menu", "expandido"); }
+    if (!nav.id) { nav.id = "menuLateral"; }
+    nav.setAttribute("aria-label", "Menu principal");
+
+    var ICONES = {
+        "sec-visao-geral": '<rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/>',
+        "sec-logs": '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/><path d="M8 13h8M8 17h5"/>',
+        "sec-arquivos": '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 10v6M9.5 13.5 12 16l2.5-2.5"/>',
+        "sec-email": '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 6.5 8.5-6.5"/>',
+        "sec-ssh": '<rect x="2.5" y="4" width="19" height="16" rx="2"/><path d="m7 10 3 2.5L7 15M12.5 15.5h4.5"/>',
+        "sec-dns": '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 3.8 5.5 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.5-3.8-9S9.5 5.5 12 3z"/>',
+        "sec-dhcp": '<rect x="9" y="2.5" width="6" height="5" rx="1"/><rect x="2.5" y="16.5" width="6" height="5" rx="1"/><rect x="15.5" y="16.5" width="6" height="5" rx="1"/><path d="M12 7.5V12M5.5 16.5V12h13v4.5"/>',
+        "sec-gw": '<path d="M12 3 4.5 6v5.5c0 4.5 3.2 8 7.5 9.5 4.3-1.5 7.5-5 7.5-9.5V6z"/><path d="m9 12 2 2 4-4"/>',
+        "sec-lab": '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+        "sec-svc": '<rect x="3" y="3.5" width="18" height="7" rx="1.5"/><rect x="3" y="13.5" width="18" height="7" rx="1.5"/><path d="M7 7h.01M7 17h.01M11 7h6M11 17h6"/>',
+        "sec-aud": '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="m9 13 2 2 4-4"/>',
+        "sec-usr": '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.4 3.2-5.5 6.5-5.5s5.9 2.1 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.5 14.8c1.7.8 2.7 2.6 3 5.2"/>',
+        "futuro": '<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><path d="M12 8.5v7M8.5 12h7"/>',
+        "outro": '<circle cx="12" cy="12" r="8.5"/><path d="M12 8v4l2.5 2.5"/>',
+        "recolher": '<path d="m11 17-5-5 5-5M18 17l-5-5 5-5"/>'
+    };
+    var GRUPOS = [
+        ["Monitoramento", ["sec-visao-geral", "sec-logs"]],
+        ["Serviços do servidor", ["sec-arquivos", "sec-email", "sec-ssh"]],
+        ["Rede", ["sec-dns", "sec-dhcp", "sec-gw"]],
+        ["Laboratório", ["sec-lab"]],
+        ["Administração", ["sec-svc", "sec-aud", "sec-usr"]]
+    ];
+
+    function svg(nome) {
+        return '<svg class="menu-icone" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' + (ICONES[nome] || ICONES.outro) + '</svg>';
+    }
+    function escondido(li) {
+        return li.hidden || li.classList.contains("d-none") || li.style.display === "none";
+    }
+    function decorar(a, icone) {
+        var selos = [].slice.call(a.querySelectorAll(".badge"));
+        selos.forEach(function (s) { s.remove(); });
+        var rotulo = (a.textContent || "").replace(/\s+/g, " ").trim().replace(/^>_\s*/, "");
+        a.textContent = "";
+        a.insertAdjacentHTML("afterbegin", svg(icone));
+        var span = document.createElement("span");
+        span.className = "menu-rotulo";
+        span.textContent = rotulo;
+        a.appendChild(span);
+        selos.forEach(function (s) { s.classList.add("ms-auto"); a.appendChild(s); });
+        a.setAttribute("data-menu-rotulo", rotulo);
+        if (a.classList.contains("disabled")) { a.setAttribute("aria-disabled", "true"); a.setAttribute("tabindex", "-1"); }
+    }
+
+    // 1) separa os itens por grupo
+    var porSecao = {}, outros = [], futuros = [], conhecidos = {};
+    GRUPOS.forEach(function (g) { g[1].forEach(function (s) { conhecidos[s] = true; }); });
+    [].slice.call(lista.children).forEach(function (li) {
+        if (li.tagName !== "LI") { return; }
+        var a = li.querySelector("a.nav-link");
+        if (!a) { outros.push(li); return; }
+        var href = a.getAttribute("href") || "";
+        var secao = href.charAt(0) === "#" ? href.slice(1) : "";
+        if (!secao || a.classList.contains("disabled")) { decorar(a, "futuro"); futuros.push(li); }
+        else if (conhecidos[secao] && !porSecao[secao]) { decorar(a, secao); porSecao[secao] = li; }
+        else { decorar(a, ICONES[secao] ? secao : "outro"); outros.push(li); }
+    });
+
+    // 2) remonta a lista: <li class="menu-grupo"><span>título</span><ul>itens</ul></li>
+    var n = 0;
+    function grupo(titulo, itens) {
+        if (!itens.length) { return; }
+        n += 1;
+        var li = document.createElement("li");
+        li.className = "menu-grupo";
+        var t = document.createElement("span");
+        t.className = "menu-grupo-titulo";
+        t.id = "menuGrupo" + n;
+        t.textContent = titulo;
+        var ul = document.createElement("ul");
+        ul.setAttribute("aria-labelledby", t.id);
+        itens.forEach(function (i) { ul.appendChild(i); });
+        if (itens.every(escondido)) { li.hidden = true; }
+        li.appendChild(t);
+        li.appendChild(ul);
+        lista.appendChild(li);
+    }
+    GRUPOS.forEach(function (g) {
+        grupo(g[0], g[1].map(function (s) { return porSecao[s]; }).filter(Boolean));
+    });
+    grupo("Outros", outros);
+    grupo("Próximas etapas", futuros);
+
+    // 3) aria-current no item ativo (o switchTab original continua trocando a classe .active)
+    function marcarAtual() {
+        [].slice.call(lista.querySelectorAll("a.nav-link")).forEach(function (a) {
+            if (a.classList.contains("active")) { a.setAttribute("aria-current", "page"); } else { a.removeAttribute("aria-current"); }
+        });
+    }
+    marcarAtual();
+
+    // 4) botão recolher/expandir no pé do menu
+    var rodape = document.createElement("div");
+    rodape.className = "menu-rodape";
+    rodape.innerHTML = '<button type="button" class="menu-alternar" id="menuAlternar" aria-controls="' + nav.id + '">' +
+        svg("recolher") + '<span class="menu-rotulo"></span></button>';
+    nav.appendChild(rodape);
+    var botao = rodape.firstChild;
+    var rotuloBotao = botao.querySelector(".menu-rotulo");
+    var fundo = document.createElement("div");
+    fundo.className = "menu-fundo";
+    fundo.setAttribute("aria-hidden", "true");
+    nav.parentNode.insertBefore(fundo, nav.nextSibling);
+
+    var midia = window.matchMedia ? window.matchMedia("(max-width: 767.98px)") : null;
+    function estreita() { return !!(midia && midia.matches); }
+    function salvo() {
+        try { return localStorage.getItem(CHAVE) === "recolhido" ? "recolhido" : "expandido"; } catch (e) { return "expandido"; }
+    }
+    function aplicar(estado, sobreposto) {
+        raiz.setAttribute("data-menu", estado);
+        if (sobreposto) { raiz.setAttribute("data-menu-sobreposto", "sim"); } else { raiz.removeAttribute("data-menu-sobreposto"); }
+        var aberto = estado === "expandido";
+        var texto = aberto ? "Recolher menu" : "Expandir menu";
+        botao.setAttribute("aria-expanded", aberto ? "true" : "false");
+        botao.setAttribute("data-menu-rotulo", texto);
+        botao.title = "";
+        rotuloBotao.textContent = texto;
+        esconderDica();
+    }
+    function fecharSobreposto() {
+        if (raiz.hasAttribute("data-menu-sobreposto")) { aplicar("recolhido", false); }
+    }
+    botao.addEventListener("click", function () {
+        var recolhido = raiz.getAttribute("data-menu") === "recolhido";
+        if (estreita()) { aplicar(recolhido ? "expandido" : "recolhido", recolhido); return; }
+        var novo = recolhido ? "expandido" : "recolhido";
+        try { localStorage.setItem(CHAVE, novo); } catch (e) { /* sem armazenamento: vale só nesta página */ }
+        aplicar(novo, false);
+        if (novo === "recolhido") { mostrarDica(botao); }
+    });
+    fundo.addEventListener("click", fecharSobreposto);
+    lista.addEventListener("click", function (e) {
+        marcarAtual();
+        if (e.target.closest && e.target.closest("a.nav-link")) { fecharSobreposto(); }
+    });
+    document.addEventListener("keydown", function (e) {
+        if (e.key !== "Escape") { return; }
+        esconderDica();
+        if (raiz.hasAttribute("data-menu-sobreposto")) { fecharSobreposto(); botao.focus(); }
+    });
+    if (midia) {
+        var mudou = function () { aplicar(estreita() ? "recolhido" : salvo(), false); };
+        if (midia.addEventListener) { midia.addEventListener("change", mudou); } else if (midia.addListener) { midia.addListener(mudou); }
+    }
+    window.addEventListener("storage", function (e) {
+        if (e.key === CHAVE && !estreita()) { aplicar(salvo(), false); }
+    });
+
+    // 5) dica com o nome quando o menu está recolhido (mouse e foco pelo teclado)
+    var dica = document.createElement("div");
+    dica.className = "menu-dica";
+    dica.setAttribute("aria-hidden", "true");   // o nome já é lido pelo leitor de tela no próprio link
+    dica.hidden = true;
+    document.body.appendChild(dica);
+    function alvo(el) {
+        if (!el || !el.closest) { return null; }
+        var a = el.closest("[data-menu-rotulo]");
+        if (a && nav.contains(a)) { return a; }
+        var li = el.closest("li");
+        return (li && nav.contains(li)) ? li.querySelector("[data-menu-rotulo]") : null;
+    }
+    function mostrarDica(a) {
+        if (!a || raiz.getAttribute("data-menu") !== "recolhido") { return; }
+        var r = a.getBoundingClientRect();
+        dica.textContent = a.getAttribute("data-menu-rotulo");
+        dica.style.left = Math.round(r.right + 8) + "px";
+        dica.style.top = Math.round(r.top + r.height / 2) + "px";
+        dica.hidden = false;
+    }
+    function esconderDica() { dica.hidden = true; }
+    nav.addEventListener("mouseover", function (e) { var a = alvo(e.target); if (a) { mostrarDica(a); } else { esconderDica(); } });
+    nav.addEventListener("mouseleave", esconderDica);
+    nav.addEventListener("focusin", function (e) { mostrarDica(alvo(e.target)); });
+    nav.addEventListener("focusout", esconderDica);
+    lista.addEventListener("scroll", esconderDica, { passive: true });
+
+    aplicar(raiz.getAttribute("data-menu") === "recolhido" ? "recolhido" : "expandido", false);
+})();
+</script>

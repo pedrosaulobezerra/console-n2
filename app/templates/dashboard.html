@@ -114,6 +114,7 @@
     </style>
     {% include '_tema_head.html' %}
     {% include '_csrf.html' %}{# seguranca: token CSRF nas chamadas fetch #}
+    {% include '_menu_head.html' %}
 </head>
 <body>
 
@@ -142,6 +143,7 @@
             <li><a href="#sec-usr" class="nav-link" onclick="switchTab('sec-usr', this)">Usuários</a></li>{# usuarios #}
             <li><a href="#" class="nav-link disabled text-muted">Novos serviços <span class="badge badge-parte2 ms-auto">Parte 2</span></a></li>
         </ul>
+        {% include '_menu_script.html' %}
     </nav>
 
     <!-- Área Principal -->

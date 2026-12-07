@@ -1,0 +1,67 @@
+T-MENU-01 - menu lateral organizado (grupos, ícones, fixo, recolher/expandir)
+data: 2026-12-07T14:00:22+00:00
+entrada: dashboard.html do tgz de 06/12/2026, com o pacote tema instalado pelo instalar_tema.py e as linhas de menu de Serviços, Auditoria e Usuários iguais às dos instaladores desses módulos; menu instalado pelo instalar_menu.py
+ambiente: Chrome 158.0.8127.88 headless; dashboard.html real renderizado com Jinja; Bootstrap 5.3.2 do console e Chart.js 4; /api/metrics com dados fixos, demais APIs respondem 503; tema claro/escuro do pacote tema
+
+OK    grupos e ordem dos itens ['Monitoramento', 'Serviços do servidor', 'Rede', 'Laboratório', 'Administração', 'Próximas etapas']
+OK    os 13 links continuam (12 seções + Parte 2) 13
+OK    todo link tem ícone SVG embutido
+OK    href e onclick=switchTab preservados
+OK    sem pedido de rede externo (ícones embutidos)
+OK    Parte 2 desabilitado fora do Tab
+OK    clique em Gateway abre sec-gw (aria-current) ['sec-gw'] ['Gateway']
+OK    clique em DNS abre sec-dns (aria-current) ['sec-dns'] ['DNS']
+OK    clique em Usuários abre sec-usr (aria-current) ['sec-usr'] ['Usuários']
+OK    clique em Visão geral abre sec-visao-geral (aria-current) ['sec-visao-geral'] ['Visão geral']
+OK    menu fica fixo ao rolar a página scrollY=3000 topo=0
+OK    tela baixa: menu rola sozinho e o botão continua visível [True, 'auto', True]
+OK    botão começa 'Recolher menu', aria-expanded=true
+OK    recolher: 72 px, salvo e aria-expanded=false [72, 'recolhido', 'false']
+OK    conteúdo ganha o espaço +188px
+OK    recolhido: nome continua acessível ao leitor de tela
+OK    recolhido: rótulo visualmente oculto rect(0px, 0px, 0px, 0px)
+OK    dica 'Gateway' ao passar o mouse, ao lado do ícone [False, 'Gateway', True, True]
+OK    dica some ao sair do menu
+OK    recolhido: navegação continua
+OK    recarregar: continua recolhido, sem pular (estado e grupos prontos antes do conteúdo) {'menu': 'recolhido', 'grupos': 6, 'largura': 72}
+OK    expandir de novo: 260 px e salvo
+OK    1ª visita: expandido e montado antes do conteúdo {'menu': 'expandido', 'grupos': 6, 'largura': 260}
+OK    Tab percorre os 12 itens e chega no botão 13 Tabs
+OK    foco visível no botão solid 3px
+OK    Enter recolhe
+OK    recolhido: foco pelo teclado mostra a dica ['#sec-usr', False, 'Usuários']
+OK    Esc esconde a dica
+OK    Enter no item abre a seção
+OK    Espaço expande
+OK    axe no menu (claro, expandido): contraste, nomes e listas claro []
+OK    axe no menu (claro, recolhido): contraste, nomes e listas claro []
+      dica no tema claro: fundo rgb(33, 37, 41), texto rgb(255, 255, 255)
+OK    axe no menu (escuro, expandido): contraste, nomes e listas escuro []
+OK    axe no menu (escuro, recolhido): contraste, nomes e listas escuro []
+      dica no tema escuro: fundo rgb(227, 230, 234), texto rgb(21, 24, 28)
+OK    conteúdo igual ao original: sec-visao-geral
+OK    conteúdo igual ao original: sec-arquivos
+OK    conteúdo igual ao original: sec-email
+OK    conteúdo igual ao original: sec-ssh
+OK    conteúdo igual ao original: sec-logs
+OK    conteúdo igual ao original: sec-dns
+OK    conteúdo igual ao original: sec-dhcp
+OK    conteúdo igual ao original: sec-lab
+OK    conteúdo igual ao original: sec-gw
+OK    conteúdo igual ao original: sec-svc
+OK    conteúdo igual ao original: sec-aud
+OK    conteúdo igual ao original: sec-usr
+OK    cabeçalho igual ao original (tema, nome, Sair)
+OK    celular: começa como trilho de ícones (72 px) mesmo com 'expandido' salvo {'menu': 'recolhido', 'grupos': 6, 'largura': 72}
+OK    celular: largura da página não aumenta em relação ao original 475px com o menu, 663px no original
+OK    celular: expandir abre por cima do conteúdo, com fundo escuro [260, 'fixed', 'block', 72, 'expandido']
+OK    celular: não muda a preferência salva do computador
+OK    celular: escolher um item abre a seção e fecha o menu ['recolhido', False, True]
+OK    celular: Esc fecha o menu
+OK    celular: clicar fora fecha o menu
+OK    aumentar a janela volta à preferência salva (expandido)
+OK    item escondido no HTML (Usuários) continua escondido {'usr': True, 'adm': False, 'outros': [['Módulo novo']]}
+OK    item novo fora da lista vai para 'Outros', com ícone [['Módulo novo']]
+OK    sem erro de JavaScript no console []
+
+RESUMO: 58 OK, 0 falha(s) []

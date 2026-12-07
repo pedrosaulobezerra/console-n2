@@ -1,0 +1,138 @@
+{# Menu lateral organizado (usabilidade). Incluído no <head> do dashboard.html, antes de </head>, depois do tema.
+   1) O script roda antes de o corpo ser desenhado: aplica no <html> o estado salvo do menu (localStorage
+      "console-n2-menu" = expandido | recolhido). Em tela estreita (< 768 px) o menu começa recolhido.
+      Assim o menu já nasce do tamanho certo, sem "pular" ao carregar.
+   2) O CSS deixa o menu fixo na tela (sticky) com rolagem própria, cria os títulos de grupo, os ícones
+      e o modo recolhido (só ícones). As cores vêm das variáveis do painel; o tema escuro só troca a dica.
+   Os itens do menu continuam no dashboard.html; quem agrupa e põe os ícones é o _menu_script.html. #}
+<script>
+(function () {
+    var estado = "expandido";
+    try { if (localStorage.getItem("console-n2-menu") === "recolhido") { estado = "recolhido"; } } catch (e) { /* armazenamento bloqueado */ }
+    if (window.matchMedia && window.matchMedia("(max-width: 767.98px)").matches) { estado = "recolhido"; }
+    document.documentElement.setAttribute("data-menu", estado);
+})();
+</script>
+<style>
+    :root {
+        --menu-largura: 260px;
+        --menu-largura-recolhido: 72px;
+        --menu-titulo-cor: rgba(255, 255, 255, .68);
+        --menu-divisor: rgba(255, 255, 255, .14);
+        --menu-foco: #8be3c2;
+        --menu-dica-bg: #212529;
+        --menu-dica-cor: #ffffff;
+    }
+    html[data-tema="escuro"] {
+        --menu-dica-bg: #e3e6ea;
+        --menu-dica-cor: #15181c;
+    }
+
+    /* menu fixo: acompanha a rolagem da página e rola sozinho se não couber */
+    html[data-menu] .sidebar {
+        position: sticky;
+        top: 0;
+        align-self: flex-start;
+        height: 100vh;
+        height: 100dvh;
+        width: var(--menu-largura);
+        overflow: hidden;
+        z-index: 1030;
+        transition: width .2s ease;
+    }
+    html[data-menu] .sidebar .brand-box { flex: none; white-space: nowrap; overflow: hidden; }
+    html[data-menu] .sidebar .brand-icon { flex: none; }
+    /* "Ceará • Redes II": o .text-white-50 original dá 4,3:1 no verde; .68 passa no WCAG AA (4,5:1) */
+    html[data-menu] .sidebar .brand-box .text-white-50 { color: rgba(255, 255, 255, .68) !important; }
+    html[data-menu] .sidebar .nav-sidebar {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        overflow-x: hidden;
+        padding: .25rem 0 1rem;
+        scrollbar-width: thin;
+        scrollbar-color: rgba(255, 255, 255, .28) transparent;
+    }
+
+    /* grupos */
+    .menu-grupo > ul { list-style: none; margin: 0; padding: 0; }
+    .menu-grupo-titulo {
+        display: block;
+        padding: .95rem 1.25rem .3rem;
+        font-size: .7rem;
+        font-weight: 700;
+        letter-spacing: .08em;
+        text-transform: uppercase;
+        color: var(--menu-titulo-cor);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    /* itens: barra da esquerda sempre reservada (o texto não "pula" no hover) */
+    html[data-menu] .nav-sidebar .nav-link {
+        border-left: 4px solid transparent;
+        padding: .55rem 1.25rem .55rem calc(1.25rem - 4px);
+        gap: 12px;
+        white-space: nowrap;
+    }
+    html[data-menu] .nav-sidebar .nav-link:hover:not(.active) { border-left-color: rgba(32, 201, 151, .45); }
+    html[data-menu] .nav-sidebar .nav-link.active { border-left-color: #20c997; }
+    html[data-menu] .sidebar .nav-link:focus-visible,
+    .menu-alternar:focus-visible { outline: 3px solid var(--menu-foco); outline-offset: -3px; box-shadow: none; }
+    .menu-icone { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .menu-rotulo { overflow: hidden; text-overflow: ellipsis; }
+    .nav-sidebar .nav-link .badge { flex: none; }
+    /* item desabilitado ("Novos serviços / Parte 2"): legível nos dois temas, mas claramente apagado */
+    html[data-menu] .sidebar .nav-sidebar .nav-link.disabled.text-muted,
+    html[data-menu] .sidebar .nav-sidebar .nav-link.disabled { color: rgba(255, 255, 255, .5) !important; }
+
+    /* botão recolher/expandir, sempre visível no pé do menu */
+    .menu-rodape { flex: none; border-top: 1px solid var(--menu-divisor); padding: .5rem 0; }
+    .menu-alternar {
+        display: flex; align-items: center; gap: 12px; width: 100%;
+        background: transparent; border: 0; border-left: 4px solid transparent;
+        color: #cfd8dc; font-size: .9rem; font-weight: 500; white-space: nowrap;
+        padding: .55rem 1.25rem .55rem calc(1.25rem - 4px); text-align: left;
+    }
+    .menu-alternar:hover { color: #ffffff; background-color: var(--sidebar-hover); }
+    .menu-alternar .menu-icone { transition: transform .2s ease; }
+
+    /* modo recolhido: só ícones; o nome continua lido pelo leitor de tela (fica visualmente oculto) */
+    html[data-menu="recolhido"] .sidebar { width: var(--menu-largura-recolhido); }
+    html[data-menu="recolhido"] .sidebar .menu-rotulo,
+    html[data-menu="recolhido"] .sidebar .nav-link .badge,
+    html[data-menu="recolhido"] .sidebar .brand-box > :not(.brand-icon) {
+        position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px;
+        overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+    }
+    html[data-menu="recolhido"] .sidebar .brand-box { justify-content: center; padding-left: 0; padding-right: 0; }
+    html[data-menu="recolhido"] .menu-grupo-titulo {
+        height: 0; padding: 0; margin: .55rem 1rem; border-top: 1px solid var(--menu-divisor); font-size: 0;
+    }
+    html[data-menu="recolhido"] .menu-grupo:first-child .menu-grupo-titulo { margin-top: .25rem; border-top-color: transparent; }
+    html[data-menu="recolhido"] .nav-sidebar .nav-link,
+    html[data-menu="recolhido"] .menu-alternar { justify-content: center; gap: 0; padding-left: 0; padding-right: 4px; }
+    html[data-menu="recolhido"] .menu-alternar .menu-icone { transform: rotate(180deg); }
+
+    /* dica com o nome do item quando recolhido (mouse ou Tab) */
+    .menu-dica {
+        position: fixed; z-index: 1080; pointer-events: none;
+        background: var(--menu-dica-bg); color: var(--menu-dica-cor);
+        font-size: .85rem; font-weight: 500; line-height: 1.2; white-space: nowrap;
+        padding: .35rem .6rem; border-radius: 6px; box-shadow: 0 4px 12px rgba(0, 0, 0, .25);
+        transform: translateY(-50%);
+    }
+    .menu-dica[hidden] { display: none; }
+
+    /* tela estreita: menu vira trilho de ícones; expandir abre por cima do conteúdo */
+    .menu-fundo { display: none; }
+    @media (max-width: 767.98px) {
+        html[data-menu-sobreposto] .wrapper { padding-left: var(--menu-largura-recolhido); }
+        html[data-menu-sobreposto] .sidebar { position: fixed; left: 0; top: 0; box-shadow: 4px 0 18px rgba(0, 0, 0, .35); z-index: 1045; }
+        html[data-menu-sobreposto] .menu-fundo { display: block; position: fixed; inset: 0; z-index: 1040; background: rgba(0, 0, 0, .45); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        html[data-menu] .sidebar, .menu-alternar .menu-icone { transition: none; }
+    }
+</style>
