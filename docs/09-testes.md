@@ -29,13 +29,13 @@ Os scripts de aceitação pedem as senhas no terminal (nunca por argumento) e gr
 | pytest | regressão de todos os módulos | venv | `pytest -q tests/` | tudo passa | **106 passed** (07/12) | saída no diag de 07/12 |
 | T-BASE (migração) | RF-FTP-01, RF-MON-01 | console como `consolesvc` | upload pelo console, hash por FTP e HTTP | `success`, `integrity_verified` | OK (30/11, `1528da9`) | `T-BASE-migracao.txt` |
 | T-AUD-01 | RF-AUD-01/02, RF-PERM-01 | usuários admin e leitor | leitor tenta upload; admin consulta auditoria | 403 e evento `recusado` | OK (30/11) | `T-AUD-01.txt` |
-| T-DNS-01 | RF-DNS-01 | Ubuntu com DNS .10 | criar `lab01` A .60 pelo painel; `dig`/`getent` no Ubuntu; remover; consultar de novo | resolve; depois NXDOMAIN; eventos na auditoria | OK (02/12) | `T-DNS-01-console.txt`, `T-DNS-01-auditoria.json` (`T-DNS-01.txt` ficou vazio no commit `58e6d95`: refazer junto com o T-BASE-final) |
+| T-DNS-01 | RF-DNS-01 | Ubuntu com DNS .10 | criar `lab01` A .60 pelo painel; `dig`/`getent` no Ubuntu; remover; consultar de novo | resolve; depois NXDOMAIN; eventos na auditoria | OK (02/12; refeito em 07/12 no T-BASE-final D1–D3) | `T-DNS-01-console.txt`, `T-DNS-01-auditoria.json`, `T-BASE-final-20261207-103542.txt` (`T-DNS-01.txt` ficou vazio no commit `58e6d95` e foi mantido como histórico) |
 | T-DNS-02 | RF-DNS-02 | — | executor com zona inválida, serial menor, `$INCLUDE` | recusa sem tocar na zona servida | todos passaram | `T-DNS-02.txt` |
 | T-DNS-API | RF-DNS-01/03, RNF-CONF-02 | — | CRUD, duplicado, protegido, idempotência, restauração | códigos esperados | 10/10 | `T-DNS-API.txt` |
 | T-DHCP-EXEC | RF-DHCP-02 | — | executor com configuração inválida | recusa com etapa `validacao` | OK | `T-DHCP-EXEC.txt` |
 | T-DHCP-API | RF-DHCP-02 | — | reservas fora da sub-rede, na faixa, duplicadas, conflito | 409/422 | OK | `T-DHCP-API.txt` |
 | T-DHCP-01 | RF-DHCP-01 | Ubuntu em `lab-dhcp` | sem reserva recebe .100; com reserva, .20 | concessão e reserva | OK (25/11) | `T-DHCP-01-02.txt`, `T-DHCP-cliente.txt` |
-| **T-DHCP-02 (cliente)** | RF-DHCP-03 | Ubuntu .20 | reserva .20→.21 e renovar; remover reserva sem renovar; reservar IP de concessão ativa; restaurar v1 | .21 após renovar; concessão continua; 409; volta a .20 | **pendente (P1)** | `T-DHCP-02-*` |
+| **T-DHCP-02 (cliente)** | RF-DHCP-03 | Ubuntu .20 | reserva .20→.21 e renovar; remover reserva sem renovar; reservar IP de concessão ativa; restaurar v1 | .21 após renovar; concessão continua; 409; volta a .20 | **OK 7/7 (07/12)** | `T-DHCP-02-20261207-094852.txt` |
 | T-SEG-HTTPS | RNF-SEG-01 | painel atrás do nginx | TLS nos 2 IPs, cabeçalhos, cookie, porta 5000 fechada, XFF forjado | tudo conforme | 5/5 (06/12) | `T-SEG-HTTPS-20261206-154359.txt` |
 | T-SEG-02 | RF-AUT-01..03, RNF-SEG-02/03 | pacote de segurança | S1–S9 (login com token, CSRF, origem, auditoria das recusas, logout por POST e revogação, expiração com relógio controlado) | tudo conforme | 9/9 (07/12) | `T-SEG-02-20261207-084340.txt` |
 | T-SVC-01 | RF-SVC-01..04, RF-SSH-01..03 | pacote de serviços | V1 estado; V2 Leitor recusado; V3 reiniciar vsftpd; V4 logs e filtro inválido; V5 MaxAuthTries + nova conexão; V6a–c Postfix/Dovecot/vsftpd aplicar e restaurar; V7 parar/iniciar SSH com recuperação armada | tudo conforme | 9/9 (07/12) | `T-SVC-01-20261207-085355.txt` |
@@ -54,7 +54,7 @@ Os scripts de aceitação pedem as senhas no terminal (nunca por argumento) e gr
 | T-GW-08 (T-EXT-02) | RF-GW-03 | — | controlador parado e travado | degradado sem 5xx, taxa/2 por réplica | 11/11 | `T-GW-08-20261206-125113.txt` |
 | T-GW-EXP | RNF-DES-01/02 | Ubuntu como gerador | P0–P4, 3 repetições | H1–H4 | H1–H4 atendem; 700 req/s | `T-GW-EXP-20261206-1747.md` |
 | T-TEMA-01 | acessibilidade (tema escuro) | Chrome headless + axe | contraste nas abas | 0 violações | 25 OK (06/12) | `T-TEMA-01-20261206.txt` |
-| **T-BASE-final** | regressão (RF-MAIL-01, RNF-SEG-04 e base) | todas as mudanças aplicadas | HTTP, FTP/publicação, SMTP/IMAP/Enviados após nova sessão, SSH, limite de login 429 | tudo preservado | **pendente (P2)** | `T-BASE-final-*` |
-| **T-DEP** | RNF-MAN-01 | pasta limpa no Debian | clone, venv, `pip install -r`, banco novo, subir em porta alternativa, saúde | sobe e responde | **pendente (P3)** | `T-DEP-*` |
+| **T-BASE-final** | regressão (RF-MAIL-01, RNF-SEG-04 e base) | todas as mudanças aplicadas | HTTP, FTP/publicação, SMTP/IMAP/Enviados após nova sessão, SSH, limite de login 429 | tudo preservado | **OK 12/12 (07/12)**; rodadas anteriores 10/12 (cópia em Enviados) e 11/12 (IP digitado errado no D2) mantidas como histórico | `T-BASE-final-20261207-103542.txt` |
+| **T-DEP** | RNF-MAN-01 | pasta limpa no Debian | clone, venv, `pip install -r`, banco novo, subir em porta alternativa, saúde | sobe e responde | **OK 12/12 (07/12)** | `T-DEP-20261207-092732.txt` |
 
 Correspondência com a tabela do enunciado (seção 11, optativa no S4): T-BASE → T-BASE + T-BASE-final; T-DNS-01/02 → T-DNS-01, T-DNS-02; T-DHCP-01/02 → T-DHCP-01, T-DHCP-02; T-EXT-01/02 → T-GW-04, T-GW-08; T-VDI-01..04 → idem; T-SEG → T-SEG-HTTPS, T-SEG-02, T-AUD-01; T-AUD → T-AUD-01; T-DEP → T-DEP.

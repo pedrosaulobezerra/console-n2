@@ -40,7 +40,7 @@ Convenção: **Pré** = precondições · **Fluxo** = fluxo principal · **Falha
   4. Nova versão gravada; tarefa `concluida`.
 - **Falha:** conflito → 409 com o motivo · validação do Kea falha → reversão automática para a configuração anterior, tarefa `falha`.
 - **Resultado:** o cliente recebe o IP reservado na **próxima renovação**; a concessão atual continua até lá (reserva ≠ concessão).
-- **Prova:** T-DHCP-API, T-DHCP-01; T-DHCP-02 no cliente (pendente P1).
+- **Prova:** T-DHCP-API, T-DHCP-01; T-DHCP-02 no cliente (7/7).
 
 ## UC-04 Migrar o cliente para DHCP e reverter
 

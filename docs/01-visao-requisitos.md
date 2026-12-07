@@ -65,17 +65,17 @@ Prioridade: **A** = obrigatório no enunciado, **M** = importante, **B** = desej
 | RF-SVC-03 | Logs por serviço com filtro e paginação | A | filtro de texto fixo, 1–200 linhas por página | Atende (T-SVC-01 V4) |
 | RF-SVC-04 | Uma configuração por serviço com faixa, validação, versão e restauração | A | valor fora da faixa → 422; restaurar versão gera versão nova | Atende (T-SVC-01 V5, V6) |
 | RF-FTP-01 | Upload, listagem, download e verificação de hash pelo backend via FTP | A | arquivo enviado aparece em `/arquivos/` do Apache com hash igual | Atende (T-BASE-migracao) |
-| RF-MAIL-01 | Enviar por SMTP, ler por IMAP, pasta Enviados, caixas por perfil | A | mensagem enviada aparece em Enviados após nova sessão | Atende; regressão final no T-BASE-final |
+| RF-MAIL-01 | Enviar por SMTP, ler por IMAP, pasta Enviados, caixas por perfil | A | mensagem enviada aparece em Enviados após nova sessão | Atende (T-BASE-final B5, B6) |
 | RF-MAIL-02 | Fila do Postfix visível | M | linha do Postfix mostra `fila: N mensagem(ns)` | Atende |
 | RF-SSH-01 | Teste por chave com identidade do host verificada; operações predefinidas | A | `StrictHostKeyChecking=yes`, comandos fixos `hostname`, `uptime`, `disco`, `sessoes` | Atende (T-SVC-01 V5) |
 | RF-SSH-02 | Alterar `MaxAuthTries` com validação de sintaxe e nova conexão | A | `sshd -t` antes; nova conexão por chave depois | Atende (T-SVC-01 V5) |
 | RF-SSH-03 | Recuperação do SSH independente do canal SSH | A | parar o SSH arma timer que religa em 10 min | Atende (T-SVC-01 V7) |
-| RF-DNS-01 | Criar, alterar e remover registros A, CNAME, MX, PTR, TXT pelo painel | A | registro novo resolve no Ubuntu (`dig`, `getent`) | Atende (T-DNS-01) |
+| RF-DNS-01 | Criar, alterar e remover registros A, CNAME, MX, PTR, TXT pelo painel | A | registro novo resolve no Ubuntu (`dig`, `getent`) | Atende (T-DNS-01; refeito no T-BASE-final D1–D3) |
 | RF-DNS-02 | Validar a zona antes de aplicar; recusar inválida sem tocar na válida | A | `named-checkzone` falha → zona antiga continua servida | Atende (T-DNS-02) |
 | RF-DNS-03 | Versões e restauração (Admin) | A | restaurar versão N reaplica e gera versão nova | Atende (T-DNS-API) |
 | RF-DHCP-01 | Listar concessões reais e reservas | A | aba mostra as concessões do CSV do Kea | Atende (T-DHCP-01) |
 | RF-DHCP-02 | Criar/alterar/remover reserva com validação (MAC, sub-rede, fora da faixa e da infraestrutura, sem duplicidade, sem conflito com concessão ativa) | A | conflito recusado com 409 | Atende (T-DHCP-API) |
-| RF-DHCP-03 | Cliente recebe o IP da reserva ao renovar; reserva ≠ concessão | A | Ubuntu .20→.21 ao renovar; remover a reserva não derruba a concessão ativa | Parcial (T-DHCP-02 no cliente pendente) |
+| RF-DHCP-03 | Cliente recebe o IP da reserva ao renovar; reserva ≠ concessão | A | Ubuntu .20→.21 ao renovar; remover a reserva não derruba a concessão ativa | Atende (T-DHCP-02 7/7) |
 | RF-LAB-01 | Catálogo com imagem versionada e 2 perfis | A | `pequeno` 1 vCPU/2 GiB e `medio` 2 vCPU/3 GiB | Atende (T-VDI-02) |
 | RF-LAB-02 | Criação automática da VM a partir da base, com identidade própria | A | clone vinculado com hostname, senha e chaves novos | Atende (T-VDI-01, T-VDI-02) |
 | RF-LAB-03 | Cota por usuário e reserva de capacidade antes de criar | A | 2ª instância → 409; sem capacidade → 507 sem criar VM | Atende (T-VDI-03) |
@@ -95,7 +95,7 @@ Prioridade: **A** = obrigatório no enunciado, **M** = importante, **B** = desej
 | RNF-SEG-01 | HTTPS no painel; cookies HttpOnly, Secure, SameSite | A | HTTP 80 do painel não existe; cookie com as 3 flags | Atende (T-SEG-HTTPS 5/5) |
 | RNF-SEG-02 | CSRF em toda escrita autenticada | A | POST sem token ou de outra origem → 403 auditado | Atende (T-SEG-02 S3–S7) |
 | RNF-SEG-03 | Expiração por inatividade (30 min) e absoluta (8 h); polling não renova | A | `X-Ociosidade` não estende a sessão | Atende (T-SEG-02 S9) |
-| RNF-SEG-04 | Senhas com hash; 5 falhas em 10 min → 429 | A | sexta tentativa recusada e auditada | Parcial: implementado e auditado; prova registrada entra no T-BASE-final (P2) |
+| RNF-SEG-04 | Senhas com hash; 5 falhas em 10 min → 429 | A | sexta tentativa recusada e auditada | Atende (T-BASE-final L1 e A1) |
 | RNF-SEG-05 | Aplicação sem root; root só por executores de comando único no sudoers | A | `User=consolesvc`; `sudo -l -U consolesvc` lista só os executores | Atende |
 | RNF-SEG-06 | Entradas por lista permitida; nenhum shell montado com texto do usuário | A | executores recebem `argv` validado; testes de injeção recusados | Atende (testes unitários de cada módulo) |
 | RNF-SEG-07 | Segredos fora do Git, do frontend e dos logs | A | varredura do histórico antes do push; `.env.example` fictício | Atende (verificar de novo antes da tag) |
@@ -106,16 +106,16 @@ Prioridade: **A** = obrigatório no enunciado, **M** = importante, **B** = desej
 | RNF-DES-01 | Gateway: custo p95 ≤ 5 ms até 200 req/s | A | experimento H1 | Atende (p95 ≤ 2 ms) |
 | RNF-DES-02 | Gateway: ≥ 300 req/s sustentáveis | A | experimento H3 | Atende (700 req/s) |
 | RNF-DES-03 | Laboratório: pedido → desktop pronto em até 3 min no perfil pequeno | M | T-VDI-02 | Atende (88 s) |
-| RNF-MAN-01 | Reproduzível a partir de clone limpo, com dependências fixadas | A | T-DEP | Pendente (13/12) |
+| RNF-MAN-01 | Reproduzível a partir de clone limpo, com dependências fixadas | A | T-DEP | Atende (T-DEP 12/12) |
 | RNF-MAN-02 | Documentação suficiente para outra pessoa operar | A | este conjunto de documentos | Atende |
 
 ## 1.9 Pendências e limitações (mantidas explícitas)
 
 | # | Item | Impacto | Plano |
 |---|---|---|---|
-| P1 | T-DHCP-02 no cliente (renovação .20→.21, reserva ≠ concessão, conflito) | prova pendente; o comportamento já tem teste de API | executar até 09/12 |
-| P2 | T-BASE-final (HTTP, FTP, SMTP/IMAP/Enviados, SSH depois de todas as mudanças) | regressão final | executar até 13/12 |
-| P3 | T-DEP em clone limpo | reprodução | executar até 13/12 |
+| P1 | T-DHCP-02 no cliente | **concluído em 07/12**: 7/7 | `T-DHCP-02-20261207-094852.txt` |
+| P2 | T-BASE-final (regressão completa) | **concluído em 07/12**: 12/12 na rodada limpa; as rodadas anteriores ficaram no histórico (cópia em Enviados corrigida, IP digitado errado no D2) | `T-BASE-final-20261207-103542.txt` |
+| P3 | T-DEP em clone limpo | **concluído em 07/12**: 12/12 | `T-DEP-20261207-092732.txt` |
 | L1 | Um único servidor gerenciado | o escopo do Operador por servidor existe no código (`ESCOPO_OPERADOR`), mas só há `debian` | documentado |
 | L2 | Flask roda com o servidor embutido atrás do nginx (HTTPS) | adequado ao laboratório; produção pediria gunicorn | documentado |
 | L3 | SQLite | uma escrita por vez; suficiente para o volume do laboratório; admissão do lab usa trava + `flock` | ADR-05 |

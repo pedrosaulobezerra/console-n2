@@ -56,7 +56,7 @@ Depois, abra `https://192.168.56.10/` no navegador.
 ## Testes
 
 - **Automatizados:** `./venv/bin/python -m pytest -q tests/`. Em 07/12/2026 foram **106 passed**. O agente do Windows tem mais 35 testes.
-- **Aceitação no ambiente real:** T-DNS-01/02, T-DHCP-01, T-VDI-01 a 04, T-GW-01 a 08, experimento T-GW-EXP (H1 a H4), T-SEG-HTTPS, T-SEG-02, T-SVC-01 e T-AUD-01. As evidências estão em [evidencias/](evidencias/) e os resultados em [docs/09-testes.md](docs/09-testes.md).
+- **Aceitação no ambiente real:** T-DNS-01/02, T-DHCP-01, T-VDI-01 a 04, T-GW-01 a 08, experimento T-GW-EXP (H1 a H4), T-SEG-HTTPS, T-SEG-02, T-SVC-01, T-AUD-01, T-DHCP-02, T-BASE-final e T-DEP. As evidências estão em [evidencias/](evidencias/) e os resultados em [docs/09-testes.md](docs/09-testes.md).
 
 ## Documentação
 
@@ -73,12 +73,13 @@ Depois, abra `https://192.168.56.10/` no navegador.
 | [09 Testes](docs/09-testes.md) | plano e resultados |
 | [10 Implantação](docs/10-implantacao.md) | clone limpo, atualização, backup, retorno, T-DEP |
 | [11 Manual operacional](docs/11-manual-operacional.md) | iniciar/parar, logs, diagnóstico, recuperação, repetir testes |
+| [Roteiro da apresentação](docs/roteiro-apresentacao.md) | 10 minutos, preparação, plano B e ensaio |
 | [ADRs](docs/adr/) | ADR-01 a 06 (executor, DNS/DHCP, agente remoto, provisionamento, pilha, serviço exclusivo) e ADR-GW-01 a 07 |
 | Módulos | [Laboratório](docs/laboratorio-virtual.md), [backend do lab](docs/lab-backend.md), [Gateway](docs/gateway-api.md), [API de serviços](docs/api-servicos.md) |
 
 ## Limitações e pendências
 
-- **Pendentes até 13/12:** T-DHCP-02 no cliente, T-BASE-final (regressão completa) e T-DEP (clone limpo).
+- **Provas finais concluídas em 07/12:** T-DHCP-02 7/7, T-BASE-final 12/12 e T-DEP 12/12.
 - **Um servidor só:** há um único servidor gerenciado. O escopo do Operador por servidor já existe no código, mas só com `debian`.
 - **Servidor web do Flask:** o Flask usa o servidor embutido atrás do nginx. Para produção, o indicado seria gunicorn.
 - **Visão geral e journal:** a Visão geral ainda lê o journal geral. Por isso o `consolesvc` está nos grupos `adm` e `systemd-journal`.
