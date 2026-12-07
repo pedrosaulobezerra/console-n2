@@ -1,0 +1,57 @@
+<script>
+(function () {
+    const $ = (id) => document.getElementById(id);
+    const secao = $('sec-aud');
+    if (!secao) { return; }
+    const PAPEL = {{ user.role|tojson }};
+    const POR = 25;
+    let pagina = 1;
+    let total = 0;
+    function el(tag, props, ...filhos) {
+        const e = document.createElement(tag);
+        Object.entries(props || {}).forEach(([k, v]) => { if (k === 'className') { e.className = v; } else { e.setAttribute(k, v); } });
+        filhos.forEach((f) => e.append(f == null ? '' : String(f)));
+        return e;
+    }
+    const COR = { sucesso: 'bg-success', recusado: 'bg-warning text-dark', falha: 'bg-danger' };
+    if (PAPEL === 'Operador') { $('audUsuario').disabled = true; $('audUsuario').placeholder = 'só as suas ações'; }
+
+    async function carregar() {
+        const tbody = $('audTabela');
+        tbody.replaceChildren(el('tr', {}, el('td', { colspan: 10, className: 'text-muted' }, 'Carregando…')));
+        const q = new URLSearchParams({ pagina: pagina, por_pagina: POR });
+        [['usuario', 'audUsuario'], ['acao', 'audAcao'], ['resultado', 'audResultado'], ['desde', 'audDesde'], ['ate', 'audAte']]
+            .forEach(([k, id]) => { const v = $(id).value.trim(); if (v) { q.set(k, v); } });
+        let r;
+        try { r = await fetch('/api/audit?' + q); } catch (e) { tbody.replaceChildren(el('tr', {}, el('td', { colspan: 10 }, 'Indisponível.'))); return; }
+        if (r.status === 401) { window.location.href = '/login?expirada=1'; return; }
+        const d = await r.json().catch(() => ({}));
+        if (r.status === 403) {
+            tbody.replaceChildren(el('tr', {}, el('td', { colspan: 10, className: 'text-muted' }, 'Não autorizado: ' + (d.error || 'seu perfil não consulta a auditoria.'))));
+            $('audPag').textContent = '';
+            return;
+        }
+        if (r.status !== 200) { tbody.replaceChildren(el('tr', {}, el('td', { colspan: 10 }, d.error || 'Erro na consulta.'))); return; }
+        total = d.total;
+        tbody.replaceChildren(...(d.itens.length ? d.itens.map((e) => {
+            const res = el('span', { className: 'badge ' + (COR[e.resultado] || 'bg-secondary') }, e.resultado);
+            const tr = el('tr', {}, el('td', { className: 'small' }, new Date(e.ts).toLocaleString('pt-BR')), el('td', {}, e.usuario || '—'),
+                el('td', {}, e.perfil || '—'), el('td', {}, e.acao), el('td', { className: 'small' }, e.recurso));
+            const tdr = el('td', {}); tdr.append(res); tr.append(tdr);
+            tr.append(el('td', {}, e.http || ''), el('td', { className: 'small' }, e.origem || ''),
+                el('td', { className: 'small' }, (e.correlacao || '').slice(0, 8)),
+                el('td', { className: 'small text-break' }, JSON.stringify(e.detalhe || {})));
+            return tr;
+        }) : [el('tr', {}, el('td', { colspan: 10, className: 'text-muted' }, 'Nenhum evento com esses filtros.'))]));
+        const pags = Math.max(1, Math.ceil(total / POR));
+        $('audPag').textContent = 'Página ' + pagina + ' de ' + pags + ' (' + total + ' eventos)';
+        $('audAnt').disabled = pagina <= 1;
+        $('audProx').disabled = pagina >= pags;
+    }
+    $('audForm').addEventListener('submit', (ev) => { ev.preventDefault(); pagina = 1; carregar(); });
+    $('audAnt').addEventListener('click', () => { if (pagina > 1) { pagina -= 1; carregar(); } });
+    $('audProx').addEventListener('click', () => { pagina += 1; carregar(); });
+    new MutationObserver(() => { if (!secao.classList.contains('d-none') && !total) { carregar(); } })
+        .observe(secao, { attributes: true, attributeFilter: ['class'] });
+})();
+</script>

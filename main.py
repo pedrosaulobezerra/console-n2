@@ -137,6 +137,8 @@ app.register_blueprint(ftp_bp)
 app.register_blueprint(audit_bp)
 app.register_blueprint(dns_bp)
 app.register_blueprint(dhcp_bp)
+from app.svc_routes import svc_bp  # modulo servicos da base
+app.register_blueprint(svc_bp)
 from app.lab_routes import init_lab  # laboratorio virtual
 init_lab(app)
 from app.gw_routes import init_gw  # gateway de APIs (servico exclusivo)

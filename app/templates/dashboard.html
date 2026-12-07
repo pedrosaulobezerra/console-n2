@@ -137,7 +137,8 @@
             <li><a href="#sec-dhcp" class="nav-link" onclick="switchTab('sec-dhcp', this)">DHCP</a></li>
             <li><a href="#sec-lab" class="nav-link" onclick="switchTab('sec-lab', this)">Laboratórios</a></li>
             <li><a href="#sec-gw" class="nav-link" onclick="switchTab('sec-gw', this)">Gateway</a></li>
-            <li><a href="#" class="nav-link disabled text-muted">Auditoria <span class="badge badge-parte2 ms-auto">Parte 2</span></a></li>
+            <li><a href="#sec-svc" class="nav-link" onclick="switchTab('sec-svc', this)">Serviços</a></li>{# modulo servicos #}
+            <li><a href="#sec-aud" class="nav-link" onclick="switchTab('sec-aud', this)">Auditoria</a></li>
             <li><a href="#" class="nav-link disabled text-muted">Novos serviços <span class="badge badge-parte2 ms-auto">Parte 2</span></a></li>
         </ul>
     </nav>
@@ -215,7 +216,7 @@
                     </div>
                     <div class="col-md-4">
                         <div class="card-custom">
-                            <h6 class="fw-bold mb-3">Latência HTTP (Apache)</h6>
+                            <h6 class="fw-bold mb-3">Tempo de resposta HTTP (GET / no Apache, ms)</h6>
                             <canvas id="chartHttp" height="220"></canvas>
                         </div>
                     </div>
@@ -318,6 +319,8 @@
             {% include '_dhcp_section.html' %}
             {% include '_lab_section.html' %}
             {% include '_gw_section.html' %}
+            {% include '_svc_section.html' %}{# modulo servicos #}
+            {% include '_aud_section.html' %}
             <div id="sec-logs" class="tab-section d-none">
                 <h4 class="fw-bold mb-3">Logs Técnicos do Sistema</h4>
                 <div class="card-custom mb-4">
@@ -399,13 +402,13 @@
                 const tbody = document.getElementById('services-tbody');
                 tbody.innerHTML = '';
                 data.services.forEach(s => {
-                    const badge = s.state === 'Ativo' ? '<span class="badge bg-success">Ativo</span>' : '<span class="badge bg-danger">Inativo</span>';
+                    const badge = ({'Ativo': '<span class="badge bg-success">Ativo</span>', 'Inativo': '<span class="badge bg-secondary">Inativo</span>', 'Falha': '<span class="badge bg-danger">Falha</span>'})[s.state] || '<span class="badge bg-warning text-dark">Desconhecido</span>'; // modulo servicos: 4 estados
                     tbody.innerHTML += `<tr><td class="fw-semibold">${s.name}</td><td><code>${s.port}</code></td><td>${badge}</td><td class="text-muted">${m.timestamp}</td></tr>`;
                 });
 
                 // Logs
                 const logBox = document.getElementById('logsTerminal');
-                logBox.innerHTML = data.logs.join('<br>');
+                logBox.innerText = data.logs.join('\n'); // modulo servicos: log tratado como texto
             });
     }
 
@@ -485,5 +488,7 @@
 {% include '_dhcp_script.html' %}
 {% include '_lab_script.html' %}
 {% include '_gw_script.html' %}
+{% include '_svc_script.html' %}{# modulo servicos #}
+{% include '_aud_script.html' %}
 </body>
 </html>

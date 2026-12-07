@@ -1,0 +1,269 @@
+#!/usr/bin/python3 -I
+"""console-svc: executor root restrito dos servicos da base (Apache, vsftpd, Postfix, Dovecot, OpenSSH).
+Roda via sudo, chamado so pelo usuario tecnico do console. Saida: uma linha JSON.
+
+  console-svc acao <servico> <start|stop|restart>
+  console-svc logs <servico> <pagina> <por_pagina> [filtro]
+  console-svc config <servico> ler
+  console-svc config <servico> aplicar <valor> <id-da-tarefa>
+
+Regras: servico, acao e parametro saem de listas fixas; valores sao inteiros em faixa; nada vem do usuario
+para um shell (subprocess com lista de argumentos). Toda configuracao tem backup, validacao pela propria
+ferramenta do servico, verificacao depois de aplicar e reversao automatica se algo falhar.
+Parar o SSH arma antes uma recuperacao local (timer systemd que religa o SSH em RECUPERA_S segundos).
+"""
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import time
+
+BACKUPS = "/var/lib/console-n2/backups/svc"
+os.environ["PATH"] = "/usr/sbin:/usr/bin:/sbin:/bin"  # postconf, sshd e doveconf ficam em /usr/sbin
+RECUPERA_S = 600
+RECUPERA_UNIDADE = "console-ssh-recupera"
+FILTRO_RE = re.compile(r"^[A-Za-z0-9 ._:@/=-]{0,40}$")
+
+SERVICOS = {
+    "apache2": {"unidade": "apache2", "ativa": "apache2", "jornal": ["apache2"]},
+    "vsftpd": {"unidade": "vsftpd", "ativa": "vsftpd", "jornal": ["vsftpd"]},
+    "postfix": {"unidade": "postfix", "ativa": "postfix", "jornal": ["postfix"]},  # Debian 13: postfix.service e a unidade real
+    "dovecot": {"unidade": "dovecot", "ativa": "dovecot", "jornal": ["dovecot"]},
+    "ssh": {"unidade": "ssh", "ativa": "ssh", "jornal": ["ssh"]},
+}
+ACOES = {"start", "stop", "restart"}
+# servico -> (parametro, minimo, maximo)
+CONFIG = {
+    "ssh": ("MaxAuthTries", 1, 10),
+    "vsftpd": ("max_clients", 0, 500),  # 0 = sem limite (padrao do vsftpd)
+    "postfix": ("message_size_limit", 1_048_576, 104_857_600),
+    "dovecot": ("mail_max_userip_connections", 1, 100),
+}
+SSHD_DROPIN = "/etc/ssh/sshd_config.d/00-console-n2.conf"
+VSFTPD_CONF = "/etc/vsftpd.conf"
+POSTFIX_MAIN = "/etc/postfix/main.cf"
+DOVECOT_DROPIN = "/etc/dovecot/conf.d/99-console-n2.conf"
+
+
+def sai(ok, **dados):
+    print(json.dumps({"ok": ok, **dados}, ensure_ascii=False))
+    sys.exit(0 if ok else 1)
+
+
+def run(args, timeout=30):
+    return subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+
+
+def estado(unidade):
+    return run(["systemctl", "is-active", unidade]).stdout.strip() or "unknown"
+
+
+def esperar_estado(unidade, alvos, limite=15.0):
+    t0 = time.monotonic()
+    e = estado(unidade)
+    while e not in alvos and time.monotonic() - t0 < limite:
+        time.sleep(0.5)
+        e = estado(unidade)
+    return e
+
+
+def banner(porta, prefixo, limite=6.0):
+    t0 = time.monotonic()
+    while time.monotonic() - t0 < limite:
+        try:
+            with socket.create_connection(("127.0.0.1", porta), timeout=2) as s:
+                s.settimeout(2)
+                if s.recv(64).decode("ascii", "replace").startswith(prefixo):
+                    return True
+        except OSError:
+            pass
+        time.sleep(0.5)
+    return False
+
+
+# ---------------- ciclo de vida ----------------
+def acao(servico, verbo):
+    cfg = SERVICOS[servico]
+    antes = estado(cfg["ativa"])
+    t0 = time.monotonic()
+    recuperacao = None
+    if servico == "ssh" and verbo == "stop":
+        run(["systemctl", "stop", f"{RECUPERA_UNIDADE}.timer"])
+        run(["systemctl", "reset-failed", f"{RECUPERA_UNIDADE}.timer", f"{RECUPERA_UNIDADE}.service"])
+        r = run(["systemd-run", f"--unit={RECUPERA_UNIDADE}", f"--on-active={RECUPERA_S}",
+                 "--description=console-n2: religa o SSH parado pelo painel", "/usr/bin/systemctl", "start", "ssh"])
+        if r.returncode != 0 or estado(f"{RECUPERA_UNIDADE}.timer") != "active":
+            sai(False, etapa="recuperacao", erro="nao foi possivel armar a recuperacao do SSH; nada foi parado")
+        recuperacao = {"unidade": f"{RECUPERA_UNIDADE}.timer", "religa_em_s": RECUPERA_S}
+    r = run(["systemctl", verbo, cfg["unidade"]], timeout=60)
+    alvo = {"inactive", "failed"} if verbo == "stop" else {"active"}
+    depois = esperar_estado(cfg["ativa"], alvo)
+    if servico == "ssh" and verbo in ("start", "restart") and depois == "active":
+        run(["systemctl", "stop", f"{RECUPERA_UNIDADE}.timer"])  # nao precisa mais religar
+    ok = r.returncode == 0 and depois in alvo
+    sai(ok, servico=servico, acao=verbo, antes=antes, depois=depois, recuperacao=recuperacao,
+        duracao_ms=int((time.monotonic() - t0) * 1000), erro=None if ok else (r.stderr.strip()[-300:] or "estado final inesperado"))
+
+
+# ---------------- logs ----------------
+def logs(servico, pagina, por_pagina, filtro):
+    args = ["journalctl", "--no-pager", "-q", "-o", "short-iso", "-n", "3000"]
+    for u in SERVICOS[servico]["jornal"]:
+        args += ["-u", u]
+    linhas = [l for l in run(args).stdout.splitlines() if l.strip()]
+    if filtro:
+        f = filtro.lower()
+        linhas = [l for l in linhas if f in l.lower()]  # texto fixo, sem expressao regular
+    linhas.reverse()  # mais recentes primeiro
+    total = len(linhas)
+    ini = (pagina - 1) * por_pagina
+    sai(True, servico=servico, total=total, pagina=pagina, por_pagina=por_pagina,
+        linhas=[l[:500] for l in linhas[ini:ini + por_pagina]], origem="journalctl -u " + " -u ".join(SERVICOS[servico]["jornal"]))
+
+
+# ---------------- configuracao ----------------
+def ler(servico):
+    if servico == "ssh":
+        m = re.search(r"(?im)^maxauthtries\s+(\d+)", run(["sshd", "-T"]).stdout)
+        return int(m.group(1)) if m else None
+    if servico == "vsftpd":
+        valor = None
+        with open(VSFTPD_CONF, encoding="utf-8") as f:
+            for l in f:
+                m = re.match(r"^\s*max_clients\s*=\s*(\d+)\s*$", l)
+                if m:
+                    valor = int(m.group(1))
+        return valor if valor is not None else 0  # 0 = sem limite (padrao do vsftpd)
+    if servico == "postfix":
+        v = run(["postconf", "-h", "message_size_limit"]).stdout.strip()
+        return int(v) if v.isdigit() else None
+    if servico == "dovecot":
+        v = run(["doveconf", "-f", "protocol=imap", "-h", "mail_max_userip_connections"]).stdout.strip()
+        return int(v) if v.isdigit() else None
+    return None
+
+
+def _backup(caminho, tarefa):
+    os.makedirs(BACKUPS, mode=0o700, exist_ok=True)
+    destino = os.path.join(BACKUPS, f"{os.path.basename(caminho)}.{tarefa}")
+    if os.path.exists(caminho):
+        shutil.copy2(caminho, destino)
+        return destino
+    return None
+
+
+def _restaurar(caminho, backup):
+    if backup:
+        shutil.copy2(backup, caminho)
+    elif os.path.exists(caminho):
+        os.remove(caminho)
+
+
+def _gravar(caminho, texto, modo=0o644):
+    tmp = caminho + ".console-n2.tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(texto)
+    os.chmod(tmp, modo)
+    os.replace(tmp, caminho)
+
+
+def aplicar(servico, valor, tarefa):
+    param, minimo, maximo = CONFIG[servico]
+    if not (minimo <= valor <= maximo):
+        sai(False, etapa="validacao", erro=f"{param} fora da faixa {minimo}..{maximo}")
+    anterior = ler(servico)
+    t0 = time.monotonic()
+    cab = f"# Gerado pelo console-n2 (tarefa {tarefa}). Altere pelo painel; o anterior fica em {BACKUPS}.\n"
+    if servico == "ssh":
+        arq = SSHD_DROPIN
+        bkp = _backup(arq, tarefa)
+        _gravar(arq, cab + f"MaxAuthTries {valor}\n")
+        val = run(["sshd", "-t"])
+        if val.returncode != 0:
+            _restaurar(arq, bkp)
+            sai(False, etapa="validacao", erro="sshd -t recusou: " + val.stderr.strip()[-200:])
+        run(["systemctl", "reload", "ssh"])
+        ok = ler("ssh") == valor and esperar_estado("ssh", {"active"}) == "active" and banner(22, "SSH-")
+    elif servico == "vsftpd":
+        arq = VSFTPD_CONF
+        bkp = _backup(arq, tarefa)
+        with open(arq, encoding="utf-8") as f:
+            linhas = [l for l in f if not re.match(r"^\s*(max_clients\s*=|# console-n2 \(tarefa)", l)]
+        if linhas and not linhas[-1].endswith("\n"):
+            linhas[-1] += "\n"
+        _gravar(arq, "".join(linhas) + f"# console-n2 (tarefa {tarefa})\nmax_clients={valor}\n")
+        run(["systemctl", "restart", "vsftpd"], timeout=60)  # o vsftpd nao tem validador: a prova e subir e responder
+        ok = ler("vsftpd") == valor and esperar_estado("vsftpd", {"active"}) == "active" and banner(21, "220")
+        if not ok:
+            _restaurar(arq, bkp)
+            run(["systemctl", "restart", "vsftpd"], timeout=60)
+            sai(False, etapa="verificacao", erro="vsftpd nao voltou com o novo valor; configuracao anterior restaurada",
+                restaurado=esperar_estado("vsftpd", {"active"}) == "active")
+    elif servico == "postfix":
+        arq = POSTFIX_MAIN
+        bkp = _backup(arq, tarefa)
+        r = run(["postconf", "-e", f"message_size_limit={valor}"])
+        chk = run(["postfix", "check"])
+        if r.returncode != 0 or chk.returncode != 0:
+            _restaurar(arq, bkp)
+            sai(False, etapa="validacao", erro="postfix check recusou: " + (chk.stderr or r.stderr).strip()[-200:])
+        run(["systemctl", "reload", "postfix"])
+        ok = ler("postfix") == valor and esperar_estado("postfix", {"active"}) == "active" and banner(25, "220")
+    elif servico == "dovecot":
+        arq = DOVECOT_DROPIN
+        bkp = _backup(arq, tarefa)
+        _gravar(arq, cab + "protocol imap {\n" + f"  mail_max_userip_connections = {valor}\n" + "}\n")
+        val = run(["doveconf", "-n"])
+        if val.returncode != 0:
+            _restaurar(arq, bkp)
+            sai(False, etapa="validacao", erro="doveconf recusou: " + val.stderr.strip()[-200:])
+        run(["systemctl", "reload", "dovecot"])
+        ok = ler("dovecot") == valor and esperar_estado("dovecot", {"active"}) == "active" and banner(143, "* OK")
+    else:
+        sai(False, erro="servico sem configuracao")
+    if not ok:  # ssh, postfix e dovecot: volta o arquivo e recarrega
+        _restaurar(arq, bkp)
+        run(["systemctl", "reload", "postfix" if servico == "postfix" else servico])
+        sai(False, etapa="verificacao", erro=f"{param} nao foi confirmado depois de aplicar; configuracao anterior restaurada",
+            restaurado=ler(servico) == anterior)
+    sai(True, servico=servico, parametro=param, anterior=anterior, valor=valor, backup=bkp,
+        duracao_ms=int((time.monotonic() - t0) * 1000))
+
+
+def inteiro(txt, nome):
+    if not re.fullmatch(r"[0-9]{1,10}", txt or ""):
+        sai(False, erro=f"{nome} invalido")
+    return int(txt)
+
+
+def main(argv):
+    if len(argv) < 3:
+        sai(False, erro="uso: console-svc acao|logs|config <servico> ...")
+    cmd, servico = argv[1], argv[2]
+    if servico not in SERVICOS:
+        sai(False, erro="servico nao permitido")
+    if cmd == "acao" and len(argv) == 4 and argv[3] in ACOES:
+        acao(servico, argv[3])
+    elif cmd == "logs" and len(argv) in (5, 6):
+        pagina, por = inteiro(argv[3], "pagina"), inteiro(argv[4], "por_pagina")
+        filtro = argv[5] if len(argv) == 6 else ""
+        if not (1 <= pagina <= 1000 and 1 <= por <= 200) or not FILTRO_RE.fullmatch(filtro):
+            sai(False, erro="parametros de log invalidos")
+        logs(servico, pagina, por, filtro)
+    elif cmd == "config" and servico in CONFIG and len(argv) == 4 and argv[3] == "ler":
+        sai(True, servico=servico, parametro=CONFIG[servico][0], valor=ler(servico),
+            faixa=[CONFIG[servico][1], CONFIG[servico][2]])
+    elif cmd == "config" and servico in CONFIG and len(argv) == 6 and argv[3] == "aplicar":
+        aplicar(servico, inteiro(argv[4], "valor"), inteiro(argv[5], "tarefa"))
+    else:
+        sai(False, erro="comando nao permitido")
+
+
+if __name__ == "__main__":
+    try:
+        main(sys.argv)
+    except subprocess.TimeoutExpired:
+        sai(False, etapa="timeout", erro="comando do servico excedeu o tempo")

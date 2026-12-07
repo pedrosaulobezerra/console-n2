@@ -1,0 +1,28 @@
+<div id="sec-aud" class="tab-section d-none">
+    <h4 class="mb-1">Auditoria</h4>
+    <p class="text-muted small mb-3">Trilha persistente de ações (login, logout, consultas auditadas, recusas, alterações e operações). Administrador vê tudo; Operador vê as próprias ações; Leitor não consulta. O registro não pode ser editado nem apagado pelo painel (gatilhos no banco), mas isso não o torna inviolável para quem administra o banco ou o sistema.</p>
+    <form id="audForm" class="row g-2 align-items-end mb-3" novalidate>
+        <div class="col-md-2"><label for="audUsuario" class="form-label small mb-0">Usuário</label><input id="audUsuario" class="form-control form-control-sm" maxlength="50"></div>
+        <div class="col-md-2"><label for="audAcao" class="form-label small mb-0">Ação</label><input id="audAcao" class="form-control form-control-sm" maxlength="60" placeholder="ex.: login"></div>
+        <div class="col-md-2"><label for="audResultado" class="form-label small mb-0">Resultado</label>
+            <select id="audResultado" class="form-select form-select-sm"><option value="">todos</option><option>sucesso</option><option>recusado</option><option>falha</option></select></div>
+        <div class="col-md-2"><label for="audDesde" class="form-label small mb-0">Desde</label><input id="audDesde" type="datetime-local" class="form-control form-control-sm"></div>
+        <div class="col-md-2"><label for="audAte" class="form-label small mb-0">Até</label><input id="audAte" type="datetime-local" class="form-control form-control-sm"></div>
+        <div class="col-md-2"><button class="btn btn-primary btn-sm w-100" type="submit">Consultar</button></div>
+    </form>
+    <div id="audAviso" aria-live="polite"></div>
+    <div class="card">
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <caption class="visually-hidden">Eventos de auditoria</caption>
+                <thead><tr><th>Quando</th><th>Usuário</th><th>Perfil</th><th>Ação</th><th>Recurso</th><th>Resultado</th><th>HTTP</th><th>Origem</th><th>Correlação</th><th>Detalhe</th></tr></thead>
+                <tbody id="audTabela"></tbody>
+            </table>
+        </div>
+        <div class="card-footer d-flex align-items-center gap-2 small">
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="audAnt">Anterior</button>
+            <span id="audPag" class="text-muted"></span>
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="audProx">Próxima</button>
+        </div>
+    </div>
+</div>

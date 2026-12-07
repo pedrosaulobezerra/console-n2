@@ -1,0 +1,269 @@
+<script>
+(function () {
+    const PAPEL = {{ user.role|tojson }};
+    const PODE_OPERAR = PAPEL === 'Admin' || PAPEL === 'Operador';
+    const PODE_CONFIGURAR = PAPEL === 'Admin';
+    const ESTADO = {
+        ativo: ['Ativo', 'bg-success'], inativo: ['Inativo', 'bg-secondary'], falha: ['Falha', 'bg-danger'],
+        iniciando: ['Iniciando', 'bg-info text-dark'], parando: ['Parando', 'bg-info text-dark'],
+        recarregando: ['Recarregando', 'bg-info text-dark'], desconhecido: ['Desconhecido', 'bg-warning text-dark']
+    };
+    const TAREFA = {
+        solicitada: ['Solicitada', 'bg-info text-dark'], em_execucao: ['Em execução', 'bg-primary'],
+        concluida: ['Concluída', 'bg-success'], falha: ['Falha', 'bg-danger'],
+        desconhecido: ['Resultado desconhecido', 'bg-warning text-dark']
+    };
+    const VERBO = { start: 'Iniciar', restart: 'Reiniciar', stop: 'Parar' };
+    const CONSEQ = {
+        start: 'o serviço será iniciado e verificado (estado ativo e resposta na porta).',
+        restart: 'o serviço será parado e iniciado de novo; conexões abertas caem por alguns segundos.',
+        stop: 'o serviço ficará DESLIGADO até alguém iniciá-lo; clientes não conseguirão usá-lo.'
+    };
+    const $ = (id) => document.getElementById(id);
+    const secao = $('sec-svc');
+    if (!secao) { return; }
+    let servidor = 'debian';
+    let lista = [];
+    let sel = null;
+    let falhas = 0;
+    let timer = null;
+    let logPag = 1;
+    let logTotal = 0;
+    const POR_PAGINA = 50;
+
+    function el(tag, props, ...filhos) {
+        const e = document.createElement(tag);
+        Object.entries(props || {}).forEach(([k, v]) => { if (k === 'className') { e.className = v; } else { e.setAttribute(k, v); } });
+        filhos.forEach((f) => e.append(f == null ? '' : f));
+        return e;
+    }
+    const vazio = (t, n) => el('tr', {}, el('td', { colspan: n, className: 'text-muted' }, t));
+    const quando = (iso) => iso ? new Date(iso).toLocaleString('pt-BR') : '';
+    const chave = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+    function selo(mapa, k) { const p = mapa[k] || mapa.desconhecido; return el('span', { className: 'badge ' + p[1] }, p[0]); }
+    function mensagem(tipo, rotulo, texto) {
+        const c = { sucesso: 'alert-success', erro: 'alert-danger', info: 'alert-info', aviso: 'alert-warning' };
+        $('svcAviso').replaceChildren(el('div', { className: 'alert ' + c[tipo] + ' mb-3', role: 'status' }, el('strong', {}, rotulo + ': '), texto));
+    }
+    async function api(metodo, caminho, corpo, idem) {
+        const opts = { method: metodo, headers: {} };
+        if (corpo !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(corpo); }
+        if (idem) { opts.headers['Idempotency-Key'] = idem; }
+        const r = await fetch(caminho, opts);
+        if (r.redirected || r.status === 401) { window.location.href = '/login?expirada=1'; throw new Error('sessao'); }
+        let dados = {};
+        try { dados = await r.json(); } catch (e) { dados = { error: 'Resposta inesperada do servidor (HTTP ' + r.status + ').' }; }
+        return { status: r.status, corpo: dados };
+    }
+
+    // ---------- estado (polling 5 s com a aba aberta) ----------
+    async function carregarStatus() {
+        try {
+            const { status, corpo } = await api('GET', '/api/svc/status');
+            if (status !== 200) { throw new Error('http'); }
+            falhas = 0;
+            $('svcDesatualizado').classList.add('d-none');
+            servidor = corpo.servidor;
+            $('svcServidor').textContent = corpo.rotulo + ' (' + corpo.servidor + ')';
+            lista = corpo.servicos;
+            const tbody = $('svcTabela');
+            tbody.replaceChildren(...lista.map((s) => {
+                const sa = s.saude || {};
+                const btn = el('button', { type: 'button', className: 'btn btn-outline-primary btn-sm', 'aria-label': 'Selecionar ' + s.nome }, 'Selecionar');
+                btn.addEventListener('click', () => selecionar(s.servico));
+                const ult = s.ultima_tarefa;
+                return el('tr', { className: sel === s.servico ? 'table-active' : '' },
+                    el('td', {}, s.nome), el('td', {}, el('code', {}, s.unidade)), el('td', {}, selo(ESTADO, s.estado)),
+                    el('td', {}, (sa.ok ? 'OK — ' : 'Sem resposta — ') + (sa.detalhe || '') + (sa.ms != null ? ' (' + sa.ms + ' ms)' : '')),
+                    el('td', {}, s.pid || '—'),
+                    el('td', { className: 'small' }, ult ? ('#' + ult.id + ' ' + (ult.parametros.acao || ult.parametros.parametro || '') + ' — ') : '—', ult ? selo(TAREFA, ult.estado) : ''),
+                    el('td', {}, btn));
+            }));
+            $('svcColeta').textContent = 'Coletado às ' + new Date(corpo.coletado_em).toLocaleTimeString('pt-BR') + '. Origem: ' + corpo.origem
+                + '. "Sem resposta do console" não significa serviço parado: nesse caso o estado aparece como Desconhecido.';
+            if (sel) { atualizarSelecionado(); }
+        } catch (e) {
+            if (e.message === 'sessao') { return; }
+            falhas += 1;
+            if (falhas >= 3) {
+                $('svcDesatualizado').classList.remove('d-none');
+                lista.forEach((s) => { s.estado = 'desconhecido'; });
+            }
+        }
+    }
+
+    function atualizarSelecionado() {
+        const s = lista.find((x) => x.servico === sel);
+        if (!s) { return; }
+        $('svcNome').textContent = s.nome;
+        $('svcSelecionadoTopo').textContent = s.nome + ' (' + s.unidade + ')';
+        const p = ESTADO[s.estado] || ESTADO.desconhecido;
+        $('svcEstadoSel').textContent = p[0];
+        $('svcEstadoSel').className = 'badge ms-1 ' + p[1];
+        const rec = $('svcRecuperacao');
+        if (s.servico === 'ssh' && s.recuperacao_armada) {
+            rec.textContent = 'Recuperação armada: o timer console-ssh-recupera religará o SSH sozinho se ninguém iniciá-lo antes.';
+            rec.classList.remove('d-none');
+        } else { rec.classList.add('d-none'); }
+    }
+
+    function selecionar(servico) {
+        sel = servico;
+        logPag = 1;
+        $('svcLogFiltro').value = '';
+        $('svcDetalhe').classList.remove('d-none');
+        secao.querySelectorAll('[data-acao]').forEach((b) => { b.disabled = !PODE_OPERAR; });
+        if (!PODE_OPERAR) { $('svcDicaAcoes').textContent = 'Seu perfil (' + PAPEL + ') só consulta estado e logs.'; }
+        atualizarSelecionado();
+        const s = lista.find((x) => x.servico === sel);
+        $('svcCfgCard').classList.toggle('d-none', !(s && s.config));
+        $('svcSshCard').classList.toggle('d-none', servico !== 'ssh');
+        if (s && s.config) { carregarConfig(); }
+        if (servico === 'ssh') { carregarSsh(); }
+        carregarLogs();
+        $('svcNome').scrollIntoView({ block: 'nearest' });
+    }
+
+    // ---------- logs ----------
+    async function carregarLogs() {
+        if (!sel) { return; }
+        const f = $('svcLogFiltro').value.trim();
+        $('svcLogs').textContent = 'Carregando…';
+        try {
+            const q = new URLSearchParams({ pagina: logPag, por_pagina: POR_PAGINA, filtro: f });
+            const { status, corpo } = await api('GET', '/api/svc/' + sel + '/logs?' + q);
+            if (status !== 200) { $('svcLogs').textContent = corpo.error || 'Logs indisponíveis.'; return; }
+            logTotal = corpo.total;
+            $('svcLogs').textContent = corpo.linhas.length ? corpo.linhas.join('\n') : '(nenhuma linha' + (f ? ' com "' + f + '"' : '') + ')';
+            $('svcLogOrigem').textContent = 'origem: ' + corpo.origem;
+            const pags = Math.max(1, Math.ceil(logTotal / POR_PAGINA));
+            $('svcLogPag').textContent = 'Página ' + logPag + ' de ' + pags + ' (' + logTotal + ' linhas, mais recentes primeiro)';
+            $('svcLogAnt').disabled = logPag <= 1;
+            $('svcLogProx').disabled = logPag >= pags;
+        } catch (e) { if (e.message !== 'sessao') { $('svcLogs').textContent = 'Indisponível.'; } }
+    }
+
+    // ---------- configuracao ----------
+    async function carregarConfig() {
+        const { status, corpo } = await api('GET', '/api/svc/' + sel + '/config');
+        if (status !== 200) { $('svcCfgAtual').textContent = corpo.error || 'indisponível'; return; }
+        $('svcCfgParam').textContent = corpo.parametro;
+        $('svcCfgAtual').textContent = corpo.valor == null ? '—' : corpo.valor;
+        $('svcCfgUnidade').textContent = corpo.unidade;
+        $('svcCfgFaixa').textContent = '(' + corpo.min + ' a ' + corpo.max + ')';
+        $('svcCfgValor').min = corpo.min;
+        $('svcCfgValor').max = corpo.max;
+        $('svcCfgEfeito').textContent = 'Ao aplicar: cópia da configuração anterior, validação pela ferramenta do serviço, ' + corpo.efeito + '; se a verificação falhar, a versão anterior volta sozinha.';
+        $('svcCfgForm').querySelectorAll('input,button').forEach((x) => { x.disabled = !PODE_CONFIGURAR; });
+        if (!PODE_CONFIGURAR) { $('svcCfgEfeito').textContent += ' Somente o Administrador altera configurações.'; }
+        $('svcVersoes').replaceChildren(...(corpo.versoes.length ? corpo.versoes.map((v, i) => {
+            const td = el('td', {});
+            if (PODE_CONFIGURAR && i > 0) {
+                const b = el('button', { type: 'button', className: 'btn btn-outline-warning btn-sm' }, 'Restaurar');
+                b.addEventListener('click', () => pedirConfirmacao('Restaurar versão ' + v.versao + ' (' + corpo.parametro + ' = ' + v.valor + ')',
+                    corpo.efeito + '.', () => api('POST', '/api/svc/' + sel + '/config/restaurar', { servidor: servidor, versao: v.versao }, chave())));
+                td.append(b);
+            }
+            return el('tr', {}, el('td', {}, v.versao + (i === 0 ? ' (em uso)' : '')), el('td', {}, String(v.valor)), el('td', {}, v.por || ''),
+                el('td', {}, quando(v.em)), el('td', { className: 'small' }, v.nota || ''), td);
+        }) : [vazio('Sem versões.', 6)]));
+    }
+
+    // ---------- SSH ----------
+    async function carregarSsh() {
+        const { status, corpo } = await api('GET', '/api/svc/ssh/operacoes');
+        if (status !== 200) { return; }
+        $('svcSshOp').replaceChildren(...corpo.operacoes.map((o) => el('option', { value: o.id }, o.rotulo)));
+        $('svcSshHost').textContent = 'Destino: ' + corpo.alvo + ' · Chave de host conhecida: '
+            + (corpo.host_conhecido.length ? corpo.host_conhecido.join(' | ') : 'ainda não registrada (gravada na primeira conexão)');
+        $('svcSshExec').disabled = !PODE_OPERAR;
+    }
+
+    $('svcSshExec').addEventListener('click', async () => {
+        const out = $('svcSshSaida');
+        out.classList.remove('d-none');
+        out.textContent = 'Conectando por chave…';
+        try {
+            const { status, corpo } = await api('POST', '/api/svc/ssh/testar', { servidor: servidor, operacao: $('svcSshOp').value });
+            if (corpo.alerta_identidade) { out.textContent = 'ALERTA: a identidade do servidor mudou. A conexão foi recusada.\n' + (corpo.saida || ''); return; }
+            out.textContent = (corpo.ok ? 'Conexão OK' : 'Falha') + (corpo.ms != null ? ' em ' + corpo.ms + ' ms' : '') + ' — ' + (corpo.autenticacao || '')
+                + '\n' + (corpo.saida || corpo.error || '');
+            carregarSsh();
+        } catch (e) { if (e.message !== 'sessao') { out.textContent = 'Não foi possível contatar o console.'; } }
+    });
+
+    // ---------- confirmacao e execucao ----------
+    function pedirConfirmacao(titulo, consequencia, acao) {
+        const s = lista.find((x) => x.servico === sel) || {};
+        const ok = el('button', { type: 'button', className: 'btn btn-warning btn-sm me-2' }, 'Confirmar');
+        const cancelar = el('button', { type: 'button', className: 'btn btn-outline-secondary btn-sm' }, 'Cancelar');
+        ok.addEventListener('click', () => executar(titulo, acao));
+        cancelar.addEventListener('click', () => $('svcAviso').replaceChildren());
+        $('svcAviso').replaceChildren(el('div', { className: 'alert alert-warning mb-3', role: 'alertdialog', 'aria-label': 'Confirmação da ação' },
+            el('div', {}, el('strong', {}, 'Confirmar: '), titulo),
+            el('div', {}, 'Servidor: ' + $('svcServidor').textContent + ' · Serviço: ' + (s.nome || sel) + ' (' + (s.unidade || '') + ')'),
+            el('div', { className: 'mb-2' }, 'Consequência: ' + consequencia), ok, cancelar));
+        ok.focus();
+    }
+
+    async function executar(titulo, acao) {
+        mensagem('info', 'Ação pendente', titulo + ' — aguardando a confirmação do servidor…');
+        let r;
+        try { r = await acao(); } catch (e) { if (e.message !== 'sessao') { mensagem('erro', 'Falha', 'Não foi possível contatar o console.'); } return; }
+        const c = r.corpo || {};
+        if (c.estado === 'concluida') { mensagem('sucesso', 'Concluída', c.mensagem + ' (tarefa #' + c.tarefa + ')'); }
+        else if (c.estado === 'desconhecido') { mensagem('aviso', 'Resultado desconhecido', (c.mensagem || '') + ' (tarefa #' + c.tarefa + ')'); }
+        else if (c.estado === 'falha') { mensagem('erro', 'Falha', (c.mensagem || 'A operação falhou.') + ' (tarefa #' + c.tarefa + ')'); }
+        else { mensagem('erro', r.status === 403 ? 'Não autorizado' : 'Recusada', c.error || 'A operação foi recusada.'); }
+        await carregarStatus();
+        carregarTarefas();
+        carregarLogs();
+        const s = lista.find((x) => x.servico === sel);
+        if (s && s.config) { carregarConfig(); }
+    }
+
+    secao.querySelectorAll('[data-acao]').forEach((b) => b.addEventListener('click', () => {
+        if (!sel || !PODE_OPERAR) { return; }
+        const a = b.dataset.acao;
+        let conseq = CONSEQ[a];
+        if (sel === 'ssh' && a === 'stop') { conseq += ' Uma recuperação local será armada antes: o SSH religa sozinho em 10 minutos. O painel continua funcionando porque não depende do SSH.'; }
+        const s = lista.find((x) => x.servico === sel) || {};
+        pedirConfirmacao(VERBO[a] + ' ' + (s.nome || sel), conseq,
+            () => api('POST', '/api/svc/' + sel + '/acao', { servidor: servidor, acao: a }, chave()));
+    }));
+
+    $('svcCfgForm').addEventListener('submit', (ev) => {
+        ev.preventDefault();
+        if (!PODE_CONFIGURAR) { return; }
+        const v = $('svcCfgValor').value.trim();
+        if (!/^[0-9]{1,10}$/.test(v)) { mensagem('erro', 'Valor inválido', 'Informe um número inteiro dentro da faixa.'); return; }
+        pedirConfirmacao('Alterar ' + $('svcCfgParam').textContent + ' de ' + $('svcCfgAtual').textContent + ' para ' + v,
+            $('svcCfgEfeito').textContent, () => api('PUT', '/api/svc/' + sel + '/config', { servidor: servidor, valor: Number(v) }, chave()));
+    });
+
+    // ---------- tarefas ----------
+    async function carregarTarefas() {
+        try {
+            const { status, corpo } = await api('GET', '/api/svc/tarefas');
+            if (status !== 200) { return; }
+            $('svcTarefas').replaceChildren(...(corpo.itens.length ? corpo.itens.map((t) => el('tr', {},
+                el('td', {}, '#' + t.id), el('td', {}, t.recurso.replace('svc:', '')),
+                el('td', {}, t.parametros.acao ? VERBO[t.parametros.acao] || t.parametros.acao : (t.parametros.parametro + ' = ' + t.parametros.valor)),
+                el('td', {}, selo(TAREFA, t.estado)), el('td', {}, t.solicitante), el('td', {}, quando(t.criada_em)),
+                el('td', { className: 'small' }, t.mensagem || ''))) : [vazio('Nenhuma tarefa ainda.', 7)]));
+        } catch (e) { /* proximo ciclo tenta de novo */ }
+    }
+
+    $('svcLogForm').addEventListener('submit', (ev) => { ev.preventDefault(); logPag = 1; carregarLogs(); });
+    $('svcLogAnt').addEventListener('click', () => { if (logPag > 1) { logPag -= 1; carregarLogs(); } });
+    $('svcLogProx').addEventListener('click', () => { logPag += 1; carregarLogs(); });
+    $('svcAtualizar').addEventListener('click', () => { carregarStatus(); carregarTarefas(); if (sel) { carregarLogs(); } });
+
+    function iniciar() {
+        carregarStatus();
+        carregarTarefas();
+        if (!timer) { timer = setInterval(() => { if (!secao.classList.contains('d-none')) { carregarStatus(); } }, 5000); }
+    }
+    new MutationObserver(() => { if (!secao.classList.contains('d-none')) { iniciar(); } }).observe(secao, { attributes: true, attributeFilter: ['class'] });
+})();
+</script>

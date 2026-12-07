@@ -43,7 +43,7 @@ def check_services():
     status_list = []
     for s in services:
         res = subprocess.run(['systemctl', 'is-active', s['svc']], capture_output=True, text=True)
-        state = 'Ativo' if res.stdout.strip() == 'active' else 'Inativo'
+        state = {'active': 'Ativo', 'inactive': 'Inativo', 'failed': 'Falha'}.get(res.stdout.strip(), 'Desconhecido')  # modulo servicos: 4 estados
         status_list.append({
             'name': s['name'],
             'port': s['port'],

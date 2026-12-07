@@ -1,0 +1,105 @@
+<div id="sec-svc" class="tab-section d-none">
+    <h4 class="mb-1">Serviços da base</h4>
+    <p class="text-muted small mb-3">
+        Servidor selecionado: <strong id="svcServidor">Debian • 192.168.100.10</strong>
+        &middot; Serviço selecionado: <strong id="svcSelecionadoTopo">—</strong>
+    </p>
+
+    <div class="card mb-3">
+        <div class="card-header d-flex flex-wrap align-items-center gap-2">
+            <strong>Estado dos serviços</strong>
+            <span id="svcDesatualizado" class="badge bg-warning text-dark d-none">Dados desatualizados: 3 ciclos sem resposta</span>
+            <button type="button" id="svcAtualizar" class="btn btn-outline-secondary btn-sm ms-auto">Atualizar</button>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle mb-0">
+                <caption class="visually-hidden">Serviços da base com estado, saúde e última operação</caption>
+                <thead><tr><th>Serviço</th><th>Unidade</th><th>Estado</th><th>Saúde da aplicação</th><th>PID</th><th>Última operação</th><th></th></tr></thead>
+                <tbody id="svcTabela"></tbody>
+            </table>
+        </div>
+        <div id="svcColeta" class="card-body small text-muted py-2"></div>
+    </div>
+
+    <div id="svcAviso" aria-live="polite"></div>
+
+    <div id="svcDetalhe" class="d-none">
+        <div class="card mb-3">
+            <div class="card-header"><strong>Operações</strong> &middot; <span id="svcNome"></span> <span id="svcEstadoSel" class="badge bg-secondary ms-1"></span></div>
+            <div class="card-body">
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="button" class="btn btn-success btn-sm" data-acao="start">Iniciar</button>
+                    <button type="button" class="btn btn-warning btn-sm" data-acao="restart">Reiniciar</button>
+                    <button type="button" class="btn btn-danger btn-sm" data-acao="stop">Parar</button>
+                </div>
+                <p class="small text-muted mt-2 mb-0" id="svcDicaAcoes">Reiniciar = parar e iniciar de novo (o serviço volta sozinho). Parar = o serviço fica desligado até alguém iniciar.</p>
+                <p class="small mt-2 mb-0 d-none" id="svcRecuperacao"></p>
+            </div>
+        </div>
+
+        <div class="card mb-3 d-none" id="svcCfgCard">
+            <div class="card-header"><strong>Configuração</strong> &middot; <code id="svcCfgParam"></code></div>
+            <div class="card-body">
+                <div class="small mb-2">Valor aplicado agora: <strong id="svcCfgAtual">—</strong> <span class="text-muted" id="svcCfgUnidade"></span></div>
+                <form id="svcCfgForm" class="row g-2 align-items-end" novalidate>
+                    <div class="col-md-4">
+                        <label for="svcCfgValor" class="form-label small mb-0">Novo valor <span id="svcCfgFaixa" class="text-muted"></span></label>
+                        <input id="svcCfgValor" type="number" class="form-control form-control-sm" required>
+                    </div>
+                    <div class="col-md-3"><button type="submit" class="btn btn-primary btn-sm w-100" id="svcCfgAplicar">Validar e aplicar</button></div>
+                </form>
+                <p class="small text-muted mt-2 mb-2" id="svcCfgEfeito"></p>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <caption class="visually-hidden">Versões da configuração</caption>
+                        <thead><tr><th>Versão</th><th>Valor</th><th>Por</th><th>Quando</th><th>Nota</th><th></th></tr></thead>
+                        <tbody id="svcVersoes"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="card mb-3 d-none" id="svcSshCard">
+            <div class="card-header"><strong>SSH por chave</strong> &middot; <span class="small text-muted">conexão do console ao servidor, sem senha</span></div>
+            <div class="card-body">
+                <div class="row g-2 align-items-end">
+                    <div class="col-md-5">
+                        <label for="svcSshOp" class="form-label small mb-0">Operação predefinida</label>
+                        <select id="svcSshOp" class="form-select form-select-sm"></select>
+                    </div>
+                    <div class="col-md-3"><button type="button" id="svcSshExec" class="btn btn-outline-primary btn-sm w-100">Conectar e executar</button></div>
+                </div>
+                <div class="small mt-2" id="svcSshHost"></div>
+                <pre class="small bg-light border rounded p-2 mt-2 mb-0 d-none" id="svcSshSaida" aria-live="polite"></pre>
+                <p class="small text-muted mt-2 mb-0">Controle independente do canal SSH: o console executa as ações no próprio servidor pelo executor local (sudo restrito), sem depender do SSH. Por isso o painel consegue iniciar um SSH parado; ao parar, uma recuperação local é armada e religa o SSH em 10 minutos se ninguém o iniciar.</p>
+            </div>
+        </div>
+
+        <div class="card mb-3">
+            <div class="card-header d-flex flex-wrap align-items-center gap-2">
+                <strong>Logs</strong> <span class="small text-muted" id="svcLogOrigem"></span>
+                <form id="svcLogForm" class="d-flex gap-2 ms-auto" role="search">
+                    <label for="svcLogFiltro" class="visually-hidden">Filtrar logs</label>
+                    <input id="svcLogFiltro" class="form-control form-control-sm" placeholder="filtrar (texto)" maxlength="40">
+                    <button class="btn btn-outline-secondary btn-sm" type="submit">Filtrar</button>
+                </form>
+            </div>
+            <pre id="svcLogs" class="small mb-0 p-2" style="max-height: 320px; overflow: auto; white-space: pre-wrap;"></pre>
+            <div class="card-footer d-flex align-items-center gap-2 small">
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="svcLogAnt">Mais recentes</button>
+                <span id="svcLogPag" class="text-muted"></span>
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="svcLogProx">Mais antigos</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header"><strong>Tarefas recentes</strong></div>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0">
+                <thead><tr><th>#</th><th>Serviço</th><th>Operação</th><th>Estado</th><th>Solicitante</th><th>Quando</th><th>Mensagem</th></tr></thead>
+                <tbody id="svcTarefas"></tbody>
+            </table>
+        </div>
+    </div>
+</div>

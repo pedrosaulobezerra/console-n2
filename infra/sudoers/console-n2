@@ -1,3 +1,6 @@
 # Executores autorizados do console-n2 (usuario tecnico, sem shell e sem sudo livre)
 consolesvc ALL=(root) NOPASSWD: /usr/local/sbin/console-dns-apply
 consolesvc ALL=(root) NOPASSWD: /usr/bin/hostnamectl set-hostname *
+consolesvc ALL=(root) NOPASSWD: /usr/local/sbin/console-dhcp-apply
+consolesvc ALL=(root) NOPASSWD: /usr/local/sbin/console-dhcp-read
+consolesvc ALL=(root) NOPASSWD: /usr/local/sbin/console-svc

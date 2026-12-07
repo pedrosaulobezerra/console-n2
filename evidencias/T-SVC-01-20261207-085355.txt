@@ -1,0 +1,15 @@
+T-SVC-01 - Servicos da base pelo console (estado, ciclo de vida, logs, configuracao, SSH por chave)
+Data/hora : 2026-12-07T08:53:34-03:00
+Commit    : 63bd736   Host: servidor-debian   
+
+[OK] V1 - 5 servicos com estado ativo e saude confirmada  apache2=ativo/HTTP 200/pid 1192; vsftpd=ativo/saudação '220' na porta 21/pid 95595; postfix=ativo/saudação '220' na porta 25/pid 1426; dovecot=ativo/saudação '* OK' na porta 143/pid 1129; ssh=ativo/saudação 'SSH-' na porta 22/pid 1327
+[OK] V2 - Leitor nao reinicia (403) e a recusa fica na auditoria  HTTP 403; eventos de recusa do leitor=5
+[OK] V3 - reiniciar vsftpd: concluida apos verificacao, PID novo  tarefa #25 vsftpd (FTP): reiniciar concluído e confirmado (estado ativo, saudação '220' na porta 21). PID 95595->96075
+[OK] V4 - logs por servico com filtro e paginacao; filtro proibido recusado  total=363 pagina=1 linhas=5; filtro '$(id)' -> 400
+[OK] V5 - MaxAuthTries 6 -> 4 validado, nova conexao por chave OK, 11 recusado, restaurado para 6  aplicar=concluida ssh_teste=True fora_da_faixa=422 lido=4 hostname_por_chave='servidor-debian\nservidor-debian' restaurar=concluida final=6
+[OK] V6a - message_size_limit: 10240000 -> 20971520 confirmado e restaurado para 10240000  aplicar=200/concluida lido=20971520 restaurar=concluida final=10240000
+[OK] V6b - mail_max_userip_connections: 10 -> 12 confirmado e restaurado para 10  aplicar=200/concluida lido=12 restaurar=concluida final=10
+[OK] V6c - max_clients: 0 -> 50 confirmado e restaurado para 0  aplicar=200/concluida lido=50 restaurar=concluida final=0
+[OK] V7 - parar SSH arma a recuperacao; iniciar pelo painel reabre a porta 22 e desarma  parar=concluida porta22_fechada=True timer_armado=True; iniciar=concluida porta22=True desarmado=True
+
+RESULTADO : 9 de 9 verificacoes OK
