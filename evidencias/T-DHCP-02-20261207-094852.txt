@@ -1,0 +1,14 @@
+T-DHCP-02 - Reserva x concessao com o cliente Ubuntu (alterar, renovar, remover, conflito, restaurar)
+Data/hora : 2026-12-07T09:47:31-03:00
+Commit    : f3619f2   Host: servidor-debian   Console: http://127.0.0.1:5000
+
+Versao da configuracao no inicio: 11 (restaure esta se o roteiro parar no meio)
+[OK] C0 - estado inicial: reserva e concessao do Ubuntu em .20  reserva=192.168.100.20 concessao=192.168.100.20
+[OK] C1 - reserva alterada para .21 pelo console  http=200 tarefa=38 estado=concluida
+[OK] C2 - Ubuntu renovou e recebeu .21; concessao no Kea confere  Ubuntu=192.168.100.21 Kea=192.168.100.21
+[OK] C3 - reserva removida sem renovar: a concessao .21 continua ativa (reserva != concessao)  http=200 concessao=192.168.100.21 expira=None
+[OK] C4 - reservar .21 para outro MAC com concessao ativa -> 409  http=409 O endereço está em uso por uma concessão ativa de outro cliente (08:00:27:39:31:b3). Aguar
+[OK] C5 - versao 11 restaurada pelo console: reserva .20 de volta  http=200 estado=concluida reserva=192.168.100.20
+[OK] C6 - Ubuntu renovou e voltou a .20  Ubuntu=192.168.100.20 Kea=192.168.100.20
+
+RESULTADO : 7 de 7 verificacoes OK

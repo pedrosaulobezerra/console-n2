@@ -43,8 +43,8 @@ Detalhe por módulo: Serviços em [api-servicos.md](api-servicos.md), Laboratór
 | `GET /api/ftp/files` | todos | — | 200 lista de `/srv/portal/arquivos` via FTP |
 | `GET /api/ftp/download?nome=` | todos | nome sem `/`, `\` ou controle | 200 arquivo · 400 · 404 |
 | `GET /api/ftp/verify?nome=` | todos | idem | 200 hash pelo FTP e pelo HTTP do Apache |
-| `POST /api/email/send` | Admin, Operador | `{sender, recipient, subject, body}` (a senha da caixa vem do servidor) | 200 `{success}` (SMTP + cópia em Enviados por IMAP) |
-| `GET /api/mailbox/accounts` | Admin, Operador | — | 200 caixas permitidas ao perfil · 403 Leitor |
+| `POST /api/email/send` | Admin, Operador | `{sender, password, recipient, subject, body}`: a senha da caixa remetente é digitada no formulário, usada só para gravar a cópia em Enviados (IMAP) e não é guardada nem auditada | 200 `{smtp_sent, imap_stored}` |
+| `GET /api/mailbox/accounts` | Admin, Operador | — | 200 caixas permitidas ao perfil · 403 Leitor. A leitura usa as senhas `MAIL_PASS_*` do `/etc/console-n2.env`: caixa sem senha configurada responde 502 |
 | `GET /api/mailbox/messages?account=&folder=` | Admin, Operador | caixa da lista do perfil; `INBOX` ou `Sent` | 200 · 403 caixa fora do perfil |
 | `GET /api/mailbox/message?account=&folder=&uid=` | Admin, Operador | idem + UID | 200 mensagem como texto (auditado) |
 | `POST /api/ssh/hostname` | Admin | `{hostname}` (RFC 1123) | 200 · 400 nome inválido (operação da N1, via `sudo hostnamectl`) |

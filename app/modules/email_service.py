@@ -23,24 +23,32 @@ def send_and_store_email(sender, password, recipient, subject, body):
 
     stored_imap = False
     try:
-        imap = imaplib.IMAP4("192.168.100.10", 143, timeout=5)
-        
-        try:
-            imap.login(sender, password)
-        except Exception:
-            user_short = sender.split("@")[0]
-            imap.login(user_short, password)
+        imap = imaplib.IMAP4("192.168.100.10", 143, timeout=15)  # enviados: login curto primeiro, 15 s
+        curto = MAIL_ACCOUNTS.get(sender, {}).get("user") or sender.split("@")[0]
+        conta = MAIL_ACCOUNTS.get(sender, {})  # senha em branco: a guardada no servidor (a mesma da leitura)
+        password = password or conta.get("password") or os.environ.get(conta.get("pass_env", ""), "")
+        logado = False
+        for u in dict.fromkeys([curto, sender]):
+            try:
+                imap.login(u, password)
+                logado = True
+                break
+            except imaplib.IMAP4.error:
+                continue
+        if not logado:
+            raise RuntimeError("login IMAP recusado para a caixa remetente")
 
-        status, _ = imap.select("Sent")
-        if status != "OK":
-            status, _ = imap.select("INBOX.Sent")
-            if status != "OK":
-                imap.create("Sent")
-                imap.select("Sent")
-
-        target_folder = "Sent" if status == "OK" else "INBOX.Sent"
-        imap.append(target_folder, None, None, msg.as_bytes())
-        stored_imap = True
+        target_folder = None
+        for nome in ("Sent", "INBOX.Sent"):
+            if imap.select(nome)[0] == "OK":
+                target_folder = nome
+                break
+        if target_folder is None:
+            imap.create("Sent")
+            imap.subscribe("Sent")
+            target_folder = "Sent"
+        res, _ = imap.append(target_folder, "\\Seen", None, msg.as_bytes())
+        stored_imap = res == "OK"
         imap.logout()
     except Exception as e:
         print(f"Erro IMAP final: {e}")

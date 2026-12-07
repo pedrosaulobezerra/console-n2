@@ -1,0 +1,20 @@
+T-BASE-final - Regressao da base (HTTP, FTP, e-mail, SSH, DNS, limite de login, auditoria)
+Data/hora : 2026-12-07T09:44:10-03:00
+Commit    : f3619f2   Host: servidor-debian   Console: http://127.0.0.1:5000
+
+[OK] B1 - site do Apache 200 e os 5 servicos da base ativos e saudaveis  site=200 servicos=5 problemas=nenhum
+[OK] B2 - named e kea-dhcp4-server ativos
+[OK] B3 - upload pelo console com integridade verificada e arquivo listado  http=200 hash=0f97cc3c6f03...
+[OK] B4 - download pelo console e publicacao HTTP com o mesmo SHA-256  download=200 http=63 bytes
+[FALHA] B5 - envio SMTP e copia em Enviados  http=200 smtp=True imap=False
+[FALHA] B6 - nova sessao: mensagem na Caixa de entrada e em Enviados  {'INBOX': True, 'Sent': False}
+[OK] B7 - SSH por chave com host verificado (StrictHostKeyChecking=yes)  http=200 saida='servidor-debian\nservidor-debian'
+[OK] D1 - registro tbase094357.empresa.test criado pelo console e resolvido no servidor  tarefa=36 dig=192.168.100.61
+[OK] D2 - cliente Ubuntu resolve o nome criado pelo console  Ubuntu respondeu 192.168.100.61
+[OK] D3 - remocao pelo console: o nome volta a NXDOMAIN  http=200 dig=NXDOMAIN
+[OK] L1 - falhas de login seguidas: a tentativa seguinte ao limite recebe 429  respostas=[200, 200, 200, 200, 200, 429]
+[OK] A1 - auditoria registrou upload, envio, DNS e a recusa 429, sem senhas  {'upload': True, 'email': True, 'dns': True, '429': True} senha_no_detalhe=False
+
+Observacao: o arquivo T-BASE-final-20261207-094357.txt fica publicado em http://192.168.100.10/arquivos/ como prova; o registro DNS foi removido.
+
+RESULTADO : 10 de 12 verificacoes OK
