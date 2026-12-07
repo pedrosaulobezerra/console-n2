@@ -27,6 +27,8 @@ db.init_app(app)
 login_manager = LoginManager(app)
 login_manager.login_view = 'login'
 init_audit(app)
+from app.seguranca import init_seguranca, encerrar_sessao  # sessao, expiracao e CSRF (etapa geral)
+init_seguranca(app, login_manager)
 
 class User(UserMixin, db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -74,10 +76,10 @@ def login():
         flash('Credenciais inválidas.')
     return render_template('login.html')
 
-@app.route('/logout')
+@app.route('/logout', methods=['POST'])  # POST + token CSRF (seguranca)
 @login_required
 def logout():
-    logout_user()
+    encerrar_sessao()  # revoga a sessao no servidor e apaga o cookie
     return redirect(url_for('login'))
 
 @app.route('/api/metrics')

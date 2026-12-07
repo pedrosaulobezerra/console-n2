@@ -17,7 +17,11 @@
                 <div class="alert alert-danger py-1">{{ messages[0] }}</div>
             {% endif %}
         {% endwith %}
+        {% if request.args.get('expirada') %}{# seguranca #}
+            <div class="alert alert-warning py-1">Sua sessão expirou. Entre novamente.</div>
+        {% endif %}
         <form method="POST">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{# seguranca #}
             <div class="mb-3">
                 <label>Utilizador</label>
                 <input type="text" name="username" class="form-control" required>

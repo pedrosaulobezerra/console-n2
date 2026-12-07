@@ -99,6 +99,9 @@ class Console:
             sys.exit("Nao achei o formulario de login em /login")
         self.s.post(BASE + (f.action or "/login") if (f.action or "/login").startswith("/") else BASE + "/login",
                     data=dados, timeout=10, allow_redirects=True)
+        t = self.get("/api/sessao")  # seguranca: token CSRF para POST/PUT/DELETE
+        if t.status_code == 200:
+            self.s.headers["X-CSRF-Token"] = t.json()["csrf"]
         r = self.get("/api/lab/instances")
         if r.status_code != 200:
             sys.exit(f"Login de {usuario} falhou (GET /api/lab/instances = {r.status_code})")

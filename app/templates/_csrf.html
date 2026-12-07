@@ -1,0 +1,31 @@
+{# Token CSRF e contador de ociosidade para todas as chamadas fetch do painel (app/seguranca.py). #}
+<meta name="csrf-token" content="{{ csrf_token() }}">
+<script>
+(function () {
+    var meta = document.querySelector('meta[name="csrf-token"]');
+    var token = meta ? meta.content : '';
+    var ultimaInteracao = Date.now();
+    ['keydown', 'mousedown', 'touchstart', 'wheel'].forEach(function (ev) {
+        window.addEventListener(ev, function () { ultimaInteracao = Date.now(); }, { capture: true, passive: true });
+    });
+    var original = window.fetch.bind(window);
+    window.fetch = function (input, init) {
+        init = Object.assign({}, init || {});
+        var req = (typeof Request !== 'undefined' && input instanceof Request) ? input : null;
+        var url = new URL(req ? req.url : String(input), window.location.href);
+        if (url.origin !== window.location.origin) { return original(input, init); }
+        var metodo = (init.method || (req && req.method) || 'GET').toUpperCase();
+        var h = new Headers(init.headers || (req ? req.headers : undefined));
+        // polling sem interacao nao renova a sessao: o servidor usa este valor como "ultima atividade"
+        h.set('X-Ociosidade', String(Math.floor((Date.now() - ultimaInteracao) / 1000)));
+        if (['GET', 'HEAD', 'OPTIONS'].indexOf(metodo) < 0) { h.set('X-CSRF-Token', token); }
+        init.headers = h;
+        return original(input, init).then(function (r) {
+            if (r.status === 401 && url.pathname.indexOf('/api/') === 0) {
+                window.location.href = '/login?expirada=1';  // volta ao login sem repetir a acao
+            }
+            return r;
+        });
+    };
+})();
+</script>

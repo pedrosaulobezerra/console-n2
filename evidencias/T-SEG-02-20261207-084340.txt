@@ -1,0 +1,16 @@
+T-SEG-02 - Sessao, expiracao e CSRF do painel
+Data/hora : 2026-12-07T08:43:39-03:00
+Commit    : 34040a5   Host: servidor-debian   alvo: http://127.0.0.1:5000 e https://192.168.56.10
+
+[OK] S1 - login sem token CSRF recusado e sem sessao  POST /login sem token -> 400; /api/sessao depois -> 401
+[OK] S2 - login com token abre sessao, troca o token e o cookie tem validade  login -> 302; token trocado=sim; Expires=sim; inatividade=30 min; absoluta=480 min
+[OK] S3 - escrita sem token ou com token errado -> 403  sem token -> 403; token errado -> 403
+[OK] S4 - token certo com Origin de outro site -> 403  -> 403
+[OK] S5 - token e origem certos passam pela barreira (validacao responde 422, nada muda)  -> 422 '{"error":"Tipo ? n\\u00e3o permitido nesta zona."}\n'
+[OK] S6 - pelo HTTPS: origem do painel aceita, outra origem recusada  Origin https://192.168.56.10 -> 422; Origin https://192.168.56.10:8443 -> 403
+[OK] S7 - recusas na auditoria com motivo e correlacao, sem o valor do token  motivos vistos=['csrf_invalido', 'limite de tentativas', 'origem_invalida', 'sessao_revogada']; token no texto da auditoria=nao
+[OK] S8 - logout so por POST com token; cookie copiado antes do logout deixa de valer e fica auditado  GET /logout -> 405; POST sem token -> 403; POST com token -> 302; cookie copiado depois -> 401; auditoria sessao_revogada=sim
+[OK] S9 - inatividade (30 min), absoluta (8 h), polling sem interacao e revogacao: pytest com relogio controlado  13 passed in 0.23s
+Obs.: a expiracao real nao e esperada ao vivo (30 min); o pytest troca o relogio do modulo e prova as mesmas regras.
+
+RESULTADO : 9 de 9 verificacoes OK

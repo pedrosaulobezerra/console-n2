@@ -113,6 +113,7 @@
         }
     </style>
     {% include '_tema_head.html' %}
+    {% include '_csrf.html' %}{# seguranca: token CSRF nas chamadas fetch #}
 </head>
 <body>
 
@@ -152,7 +153,7 @@
                 <div class="dropdown">
                     <span class="fw-semibold text-dark">Pedro Bezerra</span>
                     <span class="badge bg-info text-dark ms-1">{{ user.role }}</span>
-                    <a href="/logout" class="btn btn-outline-danger btn-sm ms-3">Sair</a>
+                    <form method="POST" action="/logout" class="d-inline">{# seguranca: logout por POST #}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit" class="btn btn-outline-danger btn-sm ms-3">Sair</button></form>
                 </div>
             </div>
         </header>

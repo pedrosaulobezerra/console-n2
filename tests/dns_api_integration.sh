@@ -5,8 +5,9 @@ set -u
 B=http://127.0.0.1:5000; JA=/tmp/jar-dns-admin; JL=/tmp/jar-dns-leitor; falhas=0
 ok()   { echo "PASS  $1"; }
 erro() { echo "FAIL  $1"; falhas=$((falhas+1)); }
-login(){ read -rsp "Senha do $1: " P; echo >&2; curl -s -c "$2" -o /dev/null -d "username=$1" --data-urlencode "password=$P" $B/login; unset P; }
-req()  { R=$(curl -s -b "$1" -X "$2" -H 'Content-Type: application/json' ${4:+-d "$4"} -w '\n%{http_code}' "$B$3")
+login(){ read -rsp "Senha do $1: " P; echo >&2; T=$(curl -s -c "$2" $B/login | sed -n 's/.*name="csrf_token" value="\([^"]*\)".*/\1/p'); curl -s -b "$2" -c "$2" -o /dev/null -d "username=$1" --data-urlencode "password=$P" --data-urlencode "csrf_token=$T" $B/login; unset P T; }  # seguranca
+tok(){ curl -s -b "$1" $B/api/sessao | python3 -c 'import sys,json; print(json.load(sys.stdin).get("csrf",""))'; }
+req()  { R=$(curl -s -b "$1" -X "$2" -H "X-CSRF-Token: $(tok "$1")" -H 'Content-Type: application/json' ${4:+-d "$4"} -w '\n%{http_code}' "$B$3")
          COD=${R##*$'\n'}; CORPO=${R%$'\n'*}; echo "$2 $3 -> $COD $CORPO"; }
 py()   { python3 -c "import json,sys; d=json.loads(sys.argv[1]); print($1)" "$CORPO" 2>/dev/null; }
 
