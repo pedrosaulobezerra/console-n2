@@ -1,0 +1,136 @@
+\chapter{Manual operacional}\label{cap:manual}
+
+O manual se destina a quem opera o console no dia a dia. Os comandos de terminal são
+executados no Debian com o usuário \cod{pedro}, salvo indicação; no Windows,
+\cod{\$vb} representa o caminho do \cod{VBoxManage.\allowbreak{}exe}.
+Para quem opera o console no dia a dia. Comandos de terminal: \textbf{[Debian/pedro]} salvo indicação. \cod{\$vb} no Windows = \cod{"C:\allowbreak{}\textbackslash{}Program Files\textbackslash{}Oracle\textbackslash{}VirtualBox\textbackslash{}VBoxManage.\allowbreak{}exe"}.
+
+\section{Ligar e desligar o ambiente}
+\textbf{Ligar} (nesta ordem):
+
+\begin{enumerate}
+\item \textbf{[Windows/pedro]} \cod{\& \$vb startvm Debian -\allowbreak{}-\allowbreak{}type headless} e aguardar \textasciitilde{}1 min.
+\item \textbf{[Windows/pedro]} agente do laboratório: \cod{powershell -\allowbreak{}ExecutionPolicy Bypass -\allowbreak{}File C:\allowbreak{}\textbackslash{}lab-\allowbreak{}agent\textbackslash{}run.\allowbreak{}ps1} (deixar a janela aberta).
+\item \textbf{[Windows/pedro]} \cod{\& \$vb startvm Ubuntu} (cliente, quando for usar DNS/DHCP/RDP).
+\item Navegador: \cod{https:\allowbreak{}/\allowbreak{}/\allowbreak{}192.\allowbreak{}168.\allowbreak{}56.\allowbreak{}10/\allowbreak{}} (Windows) ou \cod{https:\allowbreak{}/\allowbreak{}/\allowbreak{}192.\allowbreak{}168.\allowbreak{}100.\allowbreak{}10/\allowbreak{}} (Ubuntu).
+\end{enumerate}
+\textbf{Desligar:} excluir ou desligar as instâncias do laboratório pela aba $\rightarrow$ fechar o agente (\cod{Ctrl+C}) $\rightarrow$ \textbf{[Windows/pedro]} \cod{\& \$vb controlvm Ubuntu acpipowerbutton} e \cod{\& \$vb controlvm Debian acpipowerbutton}. Evite ''salvar o estado'' do Ubuntu (o terminal e a área de transferência travam ao voltar).
+
+\section{Iniciar, parar e reiniciar}
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{5cm}>{\raggedright\arraybackslash}p{6cm}@{}}
+\caption{Iniciar, parar e reiniciar}\label{tab:man-3}\\
+\toprule
+\textbf{O quê} & \textbf{Pelo painel} & \textbf{Pelo terminal} \\
+\midrule\endfirsthead
+\toprule
+\textbf{O quê} & \textbf{Pelo painel} & \textbf{Pelo terminal} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+Apache, vsftpd, Postfix, Dovecot, SSH & aba \textbf{Serviços} $\rightarrow$ botão (a tarefa só fica ''concluída'' se a verificação passar) & \cod{sudo systemctl restart <unidade>} \\
+Console & — & \cod{sudo systemctl restart console-\allowbreak{}n2} \\
+BIND / Kea & aplicar uma mudança pela aba reinicia/recarrega com validação & \cod{sudo systemctl restart named} / \cod{kea-\allowbreak{}dhcp4-\allowbreak{}server} \\
+Gateway & aba \textbf{Gateway} $\rightarrow$ Aplicar (reload escalonado) & \cod{sudo systemctl restart console-\allowbreak{}gw@a console-\allowbreak{}gw@b console-\allowbreak{}gw-\allowbreak{}ctl console-\allowbreak{}gw-\allowbreak{}api@9101 console-\allowbreak{}gw-\allowbreak{}api@9102} \\
+Instância do laboratório & aba \textbf{Laboratórios} $\rightarrow$ Ligar/Desligar/Excluir & não use o VirtualBox direto; se usar, a reconciliação corrige em até 30 s \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+\textbf{Parar o SSH pelo console} arma o timer \cod{console-\allowbreak{}ssh-\allowbreak{}recupera}, que religa o SSH em 10 min. Para religar antes: aba Serviços $\rightarrow$ SSH $\rightarrow$ Iniciar.
+
+\section{Consultar logs}
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{5cm}>{\raggedright\arraybackslash}p{6cm}@{}}
+\caption{Consultar logs}\label{tab:man-4}\\
+\toprule
+\textbf{Log} & \textbf{Pelo painel} & \textbf{Pelo terminal} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Log} & \textbf{Pelo painel} & \textbf{Pelo terminal} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+Serviço da base & aba Serviços $\rightarrow$ Logs (filtro de texto, paginação) & \cod{sudo journalctl -\allowbreak{}u <unidade> -\allowbreak{}n 100 -\allowbreak{}-\allowbreak{}no-\allowbreak{}pager} \\
+Console & — & \cod{sudo journalctl -\allowbreak{}u console-\allowbreak{}n2 -\allowbreak{}n 100 -\allowbreak{}-\allowbreak{}no-\allowbreak{}pager} \\
+Kea & aba DHCP $\rightarrow$ Log & \cod{sudo tail -\allowbreak{}n 100 /\allowbreak{}var/\allowbreak{}log/\allowbreak{}kea/\allowbreak{}kea-\allowbreak{}dhcp4.\allowbreak{}log} \\
+BIND & — & \cod{sudo journalctl -\allowbreak{}u named -\allowbreak{}n 100 -\allowbreak{}-\allowbreak{}no-\allowbreak{}pager} \\
+Gateway & aba Gateway $\rightarrow$ Log (JSON por requisição, sem chave) & \cod{sudo tail -\allowbreak{}n 50 /\allowbreak{}var/\allowbreak{}log/\allowbreak{}console-\allowbreak{}gw/\allowbreak{}a.\allowbreak{}access.\allowbreak{}json} (painel: \cod{painel.\allowbreak{}access.\allowbreak{}log}) \\
+Agente do lab & janela do \cod{run.\allowbreak{}ps1} (linhas JSON) & \cod{C:\allowbreak{}\textbackslash{}lab-\allowbreak{}agent\textbackslash{}data\textbackslash{}} \\
+Quem fez o quê & aba \textbf{Auditoria} & \cod{sudo sqlite3 /\allowbreak{}var/\allowbreak{}lib/\allowbreak{}console-\allowbreak{}n2/\allowbreak{}data/\allowbreak{}console.\allowbreak{}db "select ts,\allowbreak{}username,\allowbreak{}action,\allowbreak{}resource,\allowbreak{}result from audit\_\allowbreak{}event order by id desc limit 20"} \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+\section{Diagnosticar falhas}
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{5cm}>{\raggedright\arraybackslash}p{6cm}@{}}
+\caption{Diagnosticar falhas}\label{tab:man-5}\\
+\toprule
+\textbf{Sintoma} & \textbf{Verificar} & \textbf{Ação} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Sintoma} & \textbf{Verificar} & \textbf{Ação} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+Painel não abre (\cod{https:\allowbreak{}/\allowbreak{}/\allowbreak{}…} recusa) & \cod{systemctl is-\allowbreak{}active console-\allowbreak{}gw@a console-\allowbreak{}n2} & iniciar o que estiver parado; \cod{sudo nginx -\allowbreak{}t -\allowbreak{}c /\allowbreak{}etc/\allowbreak{}console-\allowbreak{}gw/\allowbreak{}a/\allowbreak{}nginx.\allowbreak{}conf} \\
+Painel mostra 502 & \cod{systemctl status console-\allowbreak{}n2}; \cod{journalctl -\allowbreak{}u console-\allowbreak{}n2 -\allowbreak{}n 50} & corrigir o erro do traceback; \cod{sudo systemctl restart console-\allowbreak{}n2} \\
+Erro 500 logo após aplicar um pacote & processo antigo ainda rodando & \cod{sudo systemctl restart console-\allowbreak{}n2} \\
+''Sessão expirada'' ao clicar & 30 min sem interação ou 8 h de sessão & entrar de novo (a ação não foi executada) \\
+403 ''csrf\_\allowbreak{}invalido'' & página aberta antes de um login/restart & recarregar com Ctrl+F5 \\
+Login responde 429 & 5 falhas em 10 min (usuário ou IP) & esperar 10 min; conferir na Auditoria quem tentou \\
+Aba marca ''Dados desatualizados'' & console ou serviço sem responder há 3 ciclos & ver o estado do \cod{console-\allowbreak{}n2} e do serviço da aba \\
+Tarefa ficou ''desconhecido'' & executor estourou o tempo & abrir a tarefa; conferir o estado real (aba ou \cod{systemctl}); repetir com a mesma \cod{Idempotency-\allowbreak{}Key} é seguro \\
+Registro DNS não resolve no Ubuntu & \cod{dig @192.\allowbreak{}168.\allowbreak{}100.\allowbreak{}10 nome.\allowbreak{}empresa.\allowbreak{}test}; serial na aba DNS & se o servidor responde e o cliente não, \cod{resolvectl flush-\allowbreak{}caches} no Ubuntu \\
+Cliente não pega IP & aba DHCP $\rightarrow$ Log; \cod{systemctl is-\allowbreak{}active kea-\allowbreak{}dhcp4-\allowbreak{}server} & \cod{sudo nmcli con up lab-\allowbreak{}static} no Ubuntu como contorno \\
+Laboratório ''agente inacessível'' & janela do \cod{run.\allowbreak{}ps1}; \cod{Test-\allowbreak{}NetConnection 192.\allowbreak{}168.\allowbreak{}56.\allowbreak{}1 -\allowbreak{}Port 8765} no Windows & iniciar o agente; conferir a regra \cod{lab-\allowbreak{}agent-\allowbreak{}8765} \\
+Instância presa em ''iniciando'' & histórico da instância (etapa) & após 10 min vira ''falha'' com motivo; excluir e pedir de novo \\
+Pedido do laboratório recusado com 507 & aba Laboratórios $\rightarrow$ Capacidade (RAM livre do host) & desligar o Ubuntu ou outra instância; perfil \cod{pequeno} \\
+Gateway responde 429 & plano do consumidor e contadores na aba & comportamento esperado acima da cota \\
+Gateway em ''degradado'' & \cod{systemctl is-\allowbreak{}active console-\allowbreak{}gw-\allowbreak{}ctl} & \cod{sudo systemctl start console-\allowbreak{}gw-\allowbreak{}ctl} (volta ao normal sozinho) \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+\section{Recuperar acesso}
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{4.2cm}>{\raggedright\arraybackslash}p{10.4cm}@{}}
+\caption{Recuperar acesso}\label{tab:man-6}\\
+\toprule
+\textbf{Situação} & \textbf{Procedimento} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Situação} & \textbf{Procedimento} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+Esqueci a senha de um usuário & Admin $\rightarrow$ aba Usuários $\rightarrow$ Definir senha \\
+Nenhum Admin consegue entrar & \textbf{[Debian/pedro]} roda um Python com o mesmo usuário e ambiente do serviço, sem expor segredos na linha de comando, e pede a nova senha sem eco: \cod{sudo systemd-\allowbreak{}run -\allowbreak{}-\allowbreak{}pty -\allowbreak{}-\allowbreak{}wait -\allowbreak{}p User=\allowbreak{}consolesvc -\allowbreak{}p EnvironmentFile=\allowbreak{}/\allowbreak{}etc/\allowbreak{}console-\allowbreak{}n2.\allowbreak{}env -\allowbreak{}p Environment=\allowbreak{}LAB\_\allowbreak{}WORKER=\allowbreak{}0 -\allowbreak{}p Environment=\allowbreak{}GW\_\allowbreak{}INVENTARIO\_\allowbreak{}LOOP=\allowbreak{}0 -\allowbreak{}p WorkingDirectory=\allowbreak{}/\allowbreak{}opt/\allowbreak{}console-\allowbreak{}n2 /\allowbreak{}opt/\allowbreak{}console-\allowbreak{}n2/\allowbreak{}venv/\allowbreak{}bin/\allowbreak{}python -\allowbreak{}c "from main import app,\allowbreak{}db,\allowbreak{}User; from werkzeug.\allowbreak{}security import generate\_\allowbreak{}password\_\allowbreak{}hash as g; import getpass; app.\allowbreak{}app\_\allowbreak{}context().\allowbreak{}push(); u=\allowbreak{}User.\allowbreak{}query.\allowbreak{}filter\_\allowbreak{}by(username=\allowbreak{}'admin').\allowbreak{}first(); u.\allowbreak{}password\_\allowbreak{}hash=\allowbreak{}g(getpass.\allowbreak{}getpass('nova senha:\allowbreak{} ')); u.\allowbreak{}ativo=\allowbreak{}True; db.\allowbreak{}session.\allowbreak{}commit(); print('ok')"} \\
+Sem SSH no Debian & console da VM no VirtualBox (janela da VM) com \cod{pedro}; ou esperar o timer de 10 min; ou \cod{sudo systemctl start ssh} \\
+Sem rede no Debian & console da VM; \cod{ip -\allowbreak{}br addr}; \cod{sudo systemctl restart networking} \\
+Configuração de serviço quebrada fora do console & restaurar a última versão boa pela aba (Admin); ou copiar de \cod{/\allowbreak{}var/\allowbreak{}lib/\allowbreak{}console-\allowbreak{}n2/\allowbreak{}backups/\allowbreak{}<serviço>/\allowbreak{}} e validar com a ferramenta do serviço \\
+Tudo falhou & \textbf{[Windows/pedro]} \cod{\& \$vb snapshot Debian restore dns-\allowbreak{}dhcp-\allowbreak{}ok} (volta ao estado de 02/12; reaplicar a tag e os pacotes depois) \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+\section{Restaurar configurações e rotina de backup}
+\begin{itemize}
+\item \textbf{Pelo painel (preferido):} abas DNS, DHCP, Serviços e Gateway $\rightarrow$ Versões $\rightarrow$ Restaurar (Admin). A restauração passa pela mesma validação e gera versão nova.
+\item \textbf{Backup diário:} 10-implantacao.md §10.6 (banco + \cod{/\allowbreak{}etc} relevante em \cod{/\allowbreak{}var/\allowbreak{}backups/\allowbreak{}console-\allowbreak{}n2}, root 700).
+\item \textbf{Limpeza:} manter os 14 backups mais recentes do banco e os 20 mais recentes de cada pasta de \cod{/\allowbreak{}var/\allowbreak{}lib/\allowbreak{}console-\allowbreak{}n2/\allowbreak{}backups/\allowbreak{}}: \cod{sudo ls -\allowbreak{}1t /\allowbreak{}var/\allowbreak{}lib/\allowbreak{}console-\allowbreak{}n2/\allowbreak{}backups/\allowbreak{}dns |\allowbreak{} tail -\allowbreak{}n +21} mostra o que pode ser apagado.
+\item \textbf{Auditoria:} não apagar. Arquivamento anual conforme 05-arquitetura.md §5.6.
+\end{itemize}
+\section{Repetir os testes}
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{5cm}>{\raggedright\arraybackslash}p{6cm}@{}}
+\caption{Repetir os testes}\label{tab:man-7}\\
+\toprule
+\textbf{Teste} & \textbf{Comando \textbf{[Debian/pedro]} em \cod{/\allowbreak{}opt/\allowbreak{}console-\allowbreak{}n2}} & \textbf{Precisa de} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Teste} & \textbf{Comando \textbf{[Debian/pedro]} em \cod{/\allowbreak{}opt/\allowbreak{}console-\allowbreak{}n2}} & \textbf{Precisa de} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+Unitários (todos) & \cod{.\allowbreak{}/\allowbreak{}venv/\allowbreak{}bin/\allowbreak{}python -\allowbreak{}m pytest -\allowbreak{}q tests/\allowbreak{}} & nada \\
+Serviços & \cod{.\allowbreak{}/\allowbreak{}venv/\allowbreak{}bin/\allowbreak{}python tests/\allowbreak{}T-\allowbreak{}SVC-\allowbreak{}01-\allowbreak{}servicos.\allowbreak{}py} (responder \cod{s} à pergunta do V7 para testar parar/iniciar o SSH) & senhas de admin/leitor \\
+Sessão e CSRF & \cod{.\allowbreak{}/\allowbreak{}venv/\allowbreak{}bin/\allowbreak{}python tests/\allowbreak{}T-\allowbreak{}SEG-\allowbreak{}02-\allowbreak{}sessao-\allowbreak{}csrf.\allowbreak{}py} & idem \\
+HTTPS & \cod{.\allowbreak{}/\allowbreak{}venv/\allowbreak{}bin/\allowbreak{}python tests/\allowbreak{}T-\allowbreak{}SEG-\allowbreak{}HTTPS-\allowbreak{}painel.\allowbreak{}py} & — \\
+DNS & \cod{bash tests/\allowbreak{}dns\_\allowbreak{}api\_\allowbreak{}integration.\allowbreak{}sh} · \cod{sudo bash tests/\allowbreak{}dns\_\allowbreak{}apply\_\allowbreak{}integration.\allowbreak{}sh} & senha de admin \\
+DHCP & \cod{bash tests/\allowbreak{}dhcp\_\allowbreak{}api\_\allowbreak{}integration.\allowbreak{}sh} · \cod{sudo bash tests/\allowbreak{}dhcp\_\allowbreak{}apply\_\allowbreak{}integration.\allowbreak{}sh} & idem \\
+Laboratório & \cod{.\allowbreak{}/\allowbreak{}venv/\allowbreak{}bin/\allowbreak{}python tests/\allowbreak{}T-\allowbreak{}VDI-\allowbreak{}02-\allowbreak{}provisionamento.\allowbreak{}py}, \cod{-\allowbreak{}03-\allowbreak{}}, \cod{-\allowbreak{}04-\allowbreak{}} & agente no ar, RAM livre no host \\
+Gateway & \cod{.\allowbreak{}/\allowbreak{}venv/\allowbreak{}bin/\allowbreak{}python tests/\allowbreak{}T-\allowbreak{}GW-\allowbreak{}0N-\allowbreak{}*.\allowbreak{}py} (1 a 8) & consumidores de teste \\
+Experimento & \cod{tests/\allowbreak{}gw\_\allowbreak{}experimento.\allowbreak{}py} (ver \cod{docs/\allowbreak{}gateway-\allowbreak{}api.\allowbreak{}md} §7) & Ubuntu como gerador \\
+Reprodução & \cod{bash tests/\allowbreak{}T-\allowbreak{}DEP-\allowbreak{}clone-\allowbreak{}limpo.\allowbreak{}sh} & internet pelo NAT (pip) \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+Cada script grava \cod{evidencias/\allowbreak{}<ID>-\allowbreak{}<data>.\allowbreak{}txt}. Antes de commitar uma evidência, confira que não há senha nem token no arquivo (\cod{grep -\allowbreak{}iE "senha|\allowbreak{}token|\allowbreak{}pass" evidencias/\allowbreak{}<arquivo>}).

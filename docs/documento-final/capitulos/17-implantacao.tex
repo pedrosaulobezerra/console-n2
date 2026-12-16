@@ -1,0 +1,120 @@
+\chapter{Implantação}\label{cap:implantacao}
+
+Este capítulo descreve como implantar a versão entregue a partir de um clone limpo do
+repositório, como atualizá-la e como voltar à versão anterior. Os comandos indicam a
+máquina e o usuário em que são executados: \textbf{[Debian/pedro]} é o terminal do Debian
+como \cod{pedro}, com \cod{sudo} quando indicado; \textbf{[Windows/pedro]} é o PowerShell
+do Windows sem privilégio de administrador; \textbf{[Ubuntu/vboxuser]} é o terminal do
+cliente.
+\section{Versões de referência (07/12/2026)}
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{4.2cm}>{\raggedright\arraybackslash}p{10.4cm}@{}}
+\caption{Versões de referência (07/12/2026)}\label{tab:imp-1}\\
+\toprule
+\textbf{Componente} & \textbf{Versão} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Componente} & \textbf{Versão} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+Debian & 13 (trixie), kernel 6.12.107 \\
+Python & 3.13.5 (venv em \cod{/\allowbreak{}opt/\allowbreak{}console-\allowbreak{}n2/\allowbreak{}venv}) \\
+Dependências Python & \cod{requirements.\allowbreak{}txt} (Flask 3.1.3, Werkzeug 3.1.9, Flask-Login 0.6.3, Flask-SQLAlchemy 3.1.1, SQLAlchemy 2.1.6, psutil 7.2.2, requests 2.34.2, paramiko 5.1.0, cryptography 50.0.2, pytest 9.1.1 e as indiretas) \\
+nginx / njs & 1.26.3 / \cod{libnginx-\allowbreak{}mod-\allowbreak{}http-\allowbreak{}js} 0.8.9 \\
+BIND & 9.20.30 · Kea 2.6.3 · Apache 2.4.68 · vsftpd 3.0.5 · Postfix 3.10.13 · Dovecot 2.4.1 · OpenSSH 10.0p1 \\
+VirtualBox & 7.2.16 · agente: \cod{infra/\allowbreak{}lab-\allowbreak{}agent/\allowbreak{}requirements.\allowbreak{}txt} \\
+Versão implantada & tag \textbf{\cod{entrega-\allowbreak{}final-\allowbreak{}n2}} (commit registrado no README e no pacote de entrega) \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+\section{Antes de publicar: varredura de segredos}
+\textbf{[Debian/pedro]}, em \cod{/\allowbreak{}opt/\allowbreak{}console-\allowbreak{}n2}:
+
+\begin{lstlisting}
+git ls-files | grep -iE '(^|/)\.env$|\.pem$|\.key$|id_rsa|id_ed25519|\.db$|token' || echo "nenhum arquivo suspeito rastreado"
+git log --all --name-only --format= | sort -u | grep -iE '(^|/)\.env$|\.pem$|\.key$|id_rsa|id_ed25519|console\.db|token\.txt' || echo "historico limpo"
+git grep -nIE "(PASS|PASSWORD|SENHA|TOKEN|SECRET)[A-Z_]*[\"']?\s*[:=]\s*[\"'][^\"' ]{6,}" -- . ':!*.example' ':!*.md' || echo "sem atribuicoes suspeitas"
+\end{lstlisting}
+Esperado: as três mensagens ''nenhum/limpo/sem''. Se um segredo já entrou no histórico, ignorar o arquivo não basta: trocar o segredo (senha, token do agente, \cod{SECRET\_\allowbreak{}KEY}) e só então publicar.
+
+\section{Implantação a partir de clone limpo (servidor novo)}
+Pré-requisito: Debian 13 com as interfaces da 04-infraestrutura.md §4.8 e os pacotes do sistema instalados.
+
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.6cm}>{\raggedright\arraybackslash}p{2.2cm}>{\raggedright\arraybackslash}p{8.6cm}>{\raggedright\arraybackslash}p{3.2cm}@{}}
+\caption{Implantação a partir de clone limpo (servidor novo)}\label{tab:imp-2}\\
+\toprule
+\textbf{\#} & \textbf{Onde / quem} & \textbf{Comando} & \textbf{Esperado} \\
+\midrule\endfirsthead
+\toprule
+\textbf{\#} & \textbf{Onde / quem} & \textbf{Comando} & \textbf{Esperado} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+1 & Debian/pedro & \cod{sudo git clone <URL> /\allowbreak{}opt/\allowbreak{}console-\allowbreak{}n2 \&\& sudo chown -\allowbreak{}R pedro:\allowbreak{} /\allowbreak{}opt/\allowbreak{}console-\allowbreak{}n2 \&\& cd /\allowbreak{}opt/\allowbreak{}console-\allowbreak{}n2 \&\& git checkout entrega-\allowbreak{}final-\allowbreak{}n2} & árvore na tag \\
+2 & Debian/pedro & \cod{python3 -\allowbreak{}m venv venv \&\& .\allowbreak{}/\allowbreak{}venv/\allowbreak{}bin/\allowbreak{}pip install -\allowbreak{}r requirements.\allowbreak{}txt} & \cod{Successfully installed .\allowbreak{}.\allowbreak{}.\allowbreak{}} \\
+3 & Debian/pedro & \cod{.\allowbreak{}/\allowbreak{}venv/\allowbreak{}bin/\allowbreak{}python -\allowbreak{}m pytest -\allowbreak{}q tests/\allowbreak{}} & todos passam (106 em 07/12) \\
+4 & Debian/root & \cod{sudo useradd -\allowbreak{}r -\allowbreak{}s /\allowbreak{}usr/\allowbreak{}sbin/\allowbreak{}nologin -\allowbreak{}d /\allowbreak{}var/\allowbreak{}lib/\allowbreak{}console-\allowbreak{}n2/\allowbreak{}home consolesvc} · \cod{sudo install -\allowbreak{}d -\allowbreak{}o root -\allowbreak{}m 755 /\allowbreak{}var/\allowbreak{}lib/\allowbreak{}console-\allowbreak{}n2} · \cod{sudo install -\allowbreak{}d -\allowbreak{}o consolesvc -\allowbreak{}g consolesvc -\allowbreak{}m 750 /\allowbreak{}var/\allowbreak{}lib/\allowbreak{}console-\allowbreak{}n2/\allowbreak{}\{data,\allowbreak{}staging\}} · \cod{sudo install -\allowbreak{}d -\allowbreak{}m 700 /\allowbreak{}var/\allowbreak{}lib/\allowbreak{}console-\allowbreak{}n2/\allowbreak{}backups/\allowbreak{}\{dns,\allowbreak{}dhcp,\allowbreak{}svc\}} · \cod{sudo install -\allowbreak{}d -\allowbreak{}o consolesvc -\allowbreak{}g consolesvc -\allowbreak{}m 700 /\allowbreak{}var/\allowbreak{}lib/\allowbreak{}console-\allowbreak{}n2/\allowbreak{}\{home,\allowbreak{}keys\}} & diretórios criados \\
+5 & Debian/root & \cod{sudo install -\allowbreak{}m 600 -\allowbreak{}o root -\allowbreak{}g root .\allowbreak{}env.\allowbreak{}example /\allowbreak{}etc/\allowbreak{}console-\allowbreak{}n2.\allowbreak{}env} e preencher conforme 08-implementacao.md §8.6 & arquivo 600 sem valores fictícios \\
+6 & Debian/root & instalar executores: \cod{sudo install -\allowbreak{}m 755 infra/\allowbreak{}console-\allowbreak{}dns-\allowbreak{}apply infra/\allowbreak{}sbin/\allowbreak{}console-\allowbreak{}svc /\allowbreak{}usr/\allowbreak{}local/\allowbreak{}sbin/\allowbreak{}} (e os de DHCP/gateway pelos instaladores) & \cod{ls -\allowbreak{}l /\allowbreak{}usr/\allowbreak{}local/\allowbreak{}sbin/\allowbreak{}console-\allowbreak{}*} \\
+7 & Debian/root & \cod{sudo visudo -\allowbreak{}cf infra/\allowbreak{}sudoers/\allowbreak{}console-\allowbreak{}n2 \&\& sudo install -\allowbreak{}m 440 infra/\allowbreak{}sudoers/\allowbreak{}console-\allowbreak{}n2 /\allowbreak{}etc/\allowbreak{}sudoers.\allowbreak{}d/\allowbreak{}console-\allowbreak{}n2} & \cod{parsed OK} \\
+8 & Debian/root & BIND e Kea: copiar \cod{infra/\allowbreak{}bind/\allowbreak{}*} e \cod{infra/\allowbreak{}kea/\allowbreak{}kea-\allowbreak{}dhcp4.\allowbreak{}conf}; \cod{named-\allowbreak{}checkconf}; \cod{sudo runuser -\allowbreak{}u \_\allowbreak{}kea -\allowbreak{}-\allowbreak{} kea-\allowbreak{}dhcp4 -\allowbreak{}t /\allowbreak{}etc/\allowbreak{}kea/\allowbreak{}kea-\allowbreak{}dhcp4.\allowbreak{}conf}; reiniciar \cod{named} e \cod{kea-\allowbreak{}dhcp4-\allowbreak{}server} & validações OK, serviços ativos \\
+9 & Debian/root & gateway e painel HTTPS: em ordem, \cod{sudo bash gateway/\allowbreak{}instalar\_\allowbreak{}gw\_\allowbreak{}c1.\allowbreak{}sh}, \cod{instalar\_\allowbreak{}gw\_\allowbreak{}c2.\allowbreak{}sh}, \cod{instalar\_\allowbreak{}gw\_\allowbreak{}c3\_\allowbreak{}root.\allowbreak{}sh} e \cod{instalar\_\allowbreak{}gw\_\allowbreak{}c4\_\allowbreak{}root.\allowbreak{}sh} (CA, réplicas, controlador, API, executores, painel na 443). Os \cod{instalar\_\allowbreak{}gw\_\allowbreak{}c3.\allowbreak{}py}/\cod{c4.\allowbreak{}py} só remendam o \cod{main.\allowbreak{}py} e, num clone da tag, respondem ''já aplicado'' & \cod{systemctl is-\allowbreak{}active console-\allowbreak{}gw@a console-\allowbreak{}gw@b console-\allowbreak{}gw-\allowbreak{}ctl} = active \\
+10 & Debian/root & serviços da base pelo console: \cod{sudo bash servicos/\allowbreak{}instalar\_\allowbreak{}servicos\_\allowbreak{}root.\allowbreak{}sh} (executor \cod{console-\allowbreak{}svc}, linha no sudoers, chave SSH e \cod{known\_\allowbreak{}hosts}) & \cod{OK} \\
+11 & Debian/root & unidade: copiar \cod{console-\allowbreak{}n2.\allowbreak{}service} (ExecStart \cod{/\allowbreak{}opt/\allowbreak{}console-\allowbreak{}n2/\allowbreak{}venv/\allowbreak{}bin/\allowbreak{}python3 /\allowbreak{}opt/\allowbreak{}console-\allowbreak{}n2/\allowbreak{}main.\allowbreak{}py}, \cod{Restart=\allowbreak{}always}) e \cod{infra/\allowbreak{}systemd/\allowbreak{}console-\allowbreak{}n2-\allowbreak{}override.\allowbreak{}conf} para \cod{console-\allowbreak{}n2.\allowbreak{}service.\allowbreak{}d/\allowbreak{}override.\allowbreak{}conf}; \cod{sudo systemctl daemon-\allowbreak{}reload \&\& sudo systemctl enable -\allowbreak{}-\allowbreak{}now console-\allowbreak{}n2} & \cod{active (running)}; banco e tabelas criados na 1ª subida; usuários semeados \\
+12 & Windows/pedro & agente: \cod{infra/\allowbreak{}lab-\allowbreak{}agent/\allowbreak{}README.\allowbreak{}md} passos 1–7; copiar o token para \cod{LAB\_\allowbreak{}AGENT\_\allowbreak{}TOKEN} e reiniciar o console & \cod{GET /\allowbreak{}health} = ok \\
+13 & qualquer navegador & \cod{https:\allowbreak{}/\allowbreak{}/\allowbreak{}192.\allowbreak{}168.\allowbreak{}56.\allowbreak{}10/\allowbreak{}} (importar \cod{https:\allowbreak{}/\allowbreak{}/\allowbreak{}192.\allowbreak{}168.\allowbreak{}56.\allowbreak{}10:\allowbreak{}8443/\allowbreak{}gw/\allowbreak{}ca.\allowbreak{}crt} como CA confiável) & login; trocar as senhas semeadas pela aba Usuários \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+\textbf{Teste de saúde} \textbf{[Debian/pedro]}:
+
+\begin{lstlisting}
+systemctl is-active console-n2 console-gw@a named kea-dhcp4-server apache2 vsftpd postfix dovecot ssh
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:5000/login          # 200
+curl -s -o /dev/null -w "%{http_code}\n" --cacert /etc/console-gw/publico/ca.crt https://192.168.56.10/login   # 200
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:5000/api/metrics    # 401 (sem sessão)
+\end{lstlisting}
+\section{Atualização}
+\textbf{[Debian/pedro]}:
+
+\begin{enumerate}
+\item Backup (§10.6) e anotar a versão atual: \cod{git -\allowbreak{}C /\allowbreak{}opt/\allowbreak{}console-\allowbreak{}n2 rev-\allowbreak{}parse -\allowbreak{}-\allowbreak{}short HEAD}.
+\item \cod{cd /\allowbreak{}opt/\allowbreak{}console-\allowbreak{}n2 \&\& git fetch -\allowbreak{}-\allowbreak{}tags \&\& git checkout <nova-\allowbreak{}tag>}.
+\item \cod{.\allowbreak{}/\allowbreak{}venv/\allowbreak{}bin/\allowbreak{}pip install -\allowbreak{}r requirements.\allowbreak{}txt} (só se o arquivo mudou: \cod{git diff <antiga> <nova> -\allowbreak{}-\allowbreak{}stat -\allowbreak{}-\allowbreak{} requirements.\allowbreak{}txt}).
+\item \cod{.\allowbreak{}/\allowbreak{}venv/\allowbreak{}bin/\allowbreak{}python -\allowbreak{}m py\_\allowbreak{}compile main.\allowbreak{}py app/\allowbreak{}*.\allowbreak{}py \&\& .\allowbreak{}/\allowbreak{}venv/\allowbreak{}bin/\allowbreak{}python -\allowbreak{}m pytest -\allowbreak{}q tests/\allowbreak{}}.
+\item Se executores ou sudoers mudaram (\cod{git diff -\allowbreak{}-\allowbreak{}stat <antiga> <nova> -\allowbreak{}-\allowbreak{} infra gateway/\allowbreak{}sbin}): reinstalar como root e \cod{visudo -\allowbreak{}cf}.
+\item \cod{sudo systemctl restart console-\allowbreak{}n2} e o teste de saúde.
+\end{enumerate}
+As migrações do banco rodam sozinhas na subida e são aditivas (06-modelo-de-dados.md §6.4).
+
+\section{Retorno à versão anterior}
+\begin{enumerate}
+\item \cod{cd /\allowbreak{}opt/\allowbreak{}console-\allowbreak{}n2 \&\& git checkout <tag-\allowbreak{}ou-\allowbreak{}commit-\allowbreak{}anterior>}.
+\item Executores: se a versão nova trouxe executor novo, ele pode ficar (só é chamado pelo código novo); se mudou um existente, reinstalar o da versão anterior.
+\item \cod{sudo systemctl restart console-\allowbreak{}n2} e teste de saúde.
+\item \textbf{Banco:} a versão anterior funciona com o banco mais novo porque as mudanças só acrescentam tabelas/colunas com valor padrão (exemplo: coluna \cod{user.\allowbreak{}ativo} do commit \cod{00d9ea2}). Para voltar também os dados, parar o console e restaurar o backup do banco feito no passo 1 da atualização.
+\item Configurações de servidor (zonas, Kea, gateway, serviços) \textbf{não} voltam com o código: restaurar a versão desejada pelas abas, que reaplicam com validação.
+\end{enumerate}
+Pacotes aplicados por instalador (segurança, serviços, usuários) também têm \cod{-\allowbreak{}-\allowbreak{}desfazer}, que restaura os arquivos \cod{.\allowbreak{}bak-\allowbreak{}*} (ver \cod{APLICAR-\allowbreak{}*.\allowbreak{}md} de cada pacote).
+
+\section{Backup}
+\textbf{[Debian/pedro]}, diário ou antes de cada atualização:
+
+\begin{lstlisting}
+ts=$(date +%Y%m%d-%H%M%S); sudo install -d -m 700 /var/backups/console-n2
+sudo sqlite3 /var/lib/console-n2/data/console.db ".backup '/var/backups/console-n2/console-$ts.db'"
+sudo tar czf /var/backups/console-n2/config-$ts.tgz /etc/console-n2.env /etc/bind /etc/kea /etc/console-gw /etc/sudoers.d/console-n2 /etc/ssh/sshd_config.d /etc/dovecot/conf.d/99-console-n2.conf /etc/vsftpd.conf
+sudo ls -lh /var/backups/console-n2 | tail -3
+\end{lstlisting}
+Os backups ficam root 700 (têm segredos) e \textbf{nunca} vão para o Git. Snapshot do VirtualBox antes de mudanças grandes: \textbf{[Windows/pedro]} \cod{\& \$vb snapshot Debian take "antes-\allowbreak{}<mudanca>"}.
+
+\section{Evidência de reprodução (T-DEP)}
+O script \cod{tests/\allowbreak{}T-\allowbreak{}DEP-\allowbreak{}clone-\allowbreak{}limpo.\allowbreak{}sh} refaz a implantação numa \textbf{pasta isolada} do Debian, sem tocar no console em produção:
+
+\begin{enumerate}
+\item clona o repositório (o remoto do GitHub ou o local) em \cod{/\allowbreak{}tmp/\allowbreak{}t-\allowbreak{}dep-\allowbreak{}<data>} e confere que nenhum \cod{.\allowbreak{}env}, banco ou chave veio junto;
+\item cria um venv novo e instala \cod{requirements.\allowbreak{}txt};
+\item compila todos os módulos e roda o pytest;
+\item gera um ambiente temporário (segredos aleatórios, banco SQLite novo, worker do laboratório e laço do gateway desligados) e sobe o console em \cod{127.\allowbreak{}0.\allowbreak{}0.\allowbreak{}1:\allowbreak{}5055};
+\item confere a saúde: \cod{/\allowbreak{}login} 200, login com o Admin semeado (com token CSRF), \cod{/\allowbreak{}api/\allowbreak{}sessao} 200, \cod{/\allowbreak{}api/\allowbreak{}metrics} 200, tabelas criadas;
+\item grava \cod{evidencias/\allowbreak{}T-\allowbreak{}DEP-\allowbreak{}<data>.\allowbreak{}txt} com commit, versões e resultado, e apaga a pasta.
+\end{enumerate}
+\textbf{O que ele valida:} o código da tag instala e sobe do zero, com as dependências fixadas, banco novo e migrações automáticas. \textbf{O que continua manual} (documentado em §10.3): pacotes do sistema, BIND, Kea, gateway/CA, executores e sudoers como root, agente do Windows e a criação das VMs (§4.8).

@@ -1,0 +1,132 @@
+\chapter{Incrementos 1 e 2: DNS e DHCP}\label{cap:dnsdhcp}
+
+Os dois primeiros incrementos substituíram as soluções provisórias da N1, em que os
+nomes eram resolvidos pelo \cod{/\allowbreak{}etc/\allowbreak{}hosts} e o cliente tinha endereço fixo, por um
+servidor de nomes e um servidor DHCP reais, operados pelo console. Ambos seguem o fluxo
+padrão de alteração (\autoref{sec:fluxo-padrao}) e a decisão registrada na ADR-02: o
+banco é a fonte dos dados, a configuração é gerada por inteiro a cada mudança e cada
+versão aplicada é guardada para restauração.
+
+\section{DNS com BIND 9}
+\subsection{Configuração do servidor}
+O BIND~9.20 serve duas zonas mestre, sem atualização dinâmica: a direta
+\cod{empresa.\allowbreak{}test} e a reversa \cod{100.\allowbreak{}168.\allowbreak{}192.\allowbreak{}in-\allowbreak{}addr.\allowbreak{}arpa}. As opções restringem a
+escuta, as consultas e a recursão ao \textit{loopback} e à rede interna e proíbem
+transferências de zona:
+\begin{lstlisting}
+options {
+    directory "/var/cache/bind";
+    listen-on { 127.0.0.1; 192.168.100.10; };
+    listen-on-v6 { none; };
+    allow-query { 127.0.0.1; 192.168.100.0/24; };
+    allow-recursion { 127.0.0.1; 192.168.100.0/24; };
+    allow-transfer { none; };
+    recursion yes;
+    dnssec-validation auto;
+};
+\end{lstlisting}
+A zona direta inicial, versionada em \cod{infra/\allowbreak{}bind/\allowbreak{}db.\allowbreak{}empresa.\allowbreak{}test}, define o SOA, o
+servidor de nomes, o MX e os registros dos serviços:
+\begin{lstlisting}
+$TTL 300
+@   IN  SOA ns1.empresa.test. admin.empresa.test. (
+            2026112401 3600 900 604800 300 )
+@       IN  NS  ns1.empresa.test.
+@       IN  MX  10 mail.empresa.test.
+ns1     IN  A   192.168.100.10
+site    IN  A   192.168.100.10
+mail    IN  A   192.168.100.10
+console IN  A   192.168.100.10
+ubuntu  IN  A   192.168.100.20
+\end{lstlisting}
+
+\subsection{Executor \cod{console-\allowbreak{}dns-\allowbreak{}apply}}
+O executor recebe apenas o nome da zona e o identificador da tarefa. Ele aceita somente
+zonas de uma lista permitida; lê a proposta do \textit{staging} sem seguir \textit{links};
+recusa \cod{\$INCLUDE} e \cod{\$GENERATE}; valida com \cod{named-\allowbreak{}checkzone}; exige
+serial maior que o servido; faz cópia; instala; recarrega com \cod{rndc reload}; confere o
+SOA efetivamente servido e, se algo falhar, reverte sozinho para a cópia.
+
+\subsection{Operação pelo console}
+A aba DNS lista os registros, cria, altera e remove registros A, CNAME, MX, PTR e TXT,
+mostra as versões com restauração (apenas Admin), consulta nomes e acompanha as
+tarefas. O backend valida nome, tipo, valor, TTL e duplicidade, gera a zona inteira a partir
+do banco com serial maior e chama o executor. O registro \cod{ns1} é protegido. Um tempo
+esgotado deixa a tarefa como ``desconhecido'', reconciliada pelo serial servido.
+
+\subsection{Provas}
+O T-DNS-02 exercitou o executor diretamente: um registro novo passou a ser servido; uma
+zona com o endereço inválido \cod{999.\allowbreak{}1.\allowbreak{}1.\allowbreak{}1} foi recusada na etapa de validação, com a zona
+anterior intacta; um serial sem aumento foi recusado; e a versão anterior foi restaurada. O
+T-DNS-API (10/10) cobriu a API, e o T-DNS-01 comprovou o efeito no cliente: o registro
+\cod{lab01.\allowbreak{}empresa.\allowbreak{}test}, criado pela aba, foi resolvido no Ubuntu por \cod{dig} e
+\cod{getent}, voltou a NXDOMAIN depois de removido e os eventos apareceram na
+auditoria. Essa prova foi refeita em 07/12 no T-BASE-final (D1 a D3).
+
+\section{DHCP com Kea}
+\subsection{Configuração do servidor}
+O Kea DHCPv4 2.6.3 atende apenas a interface \cod{enp0s8}, na sub-rede
+192.168.100.0/24, com faixa dinâmica de .100 a .150, concessão de 3600~s e as opções de
+servidor de nomes e domínio. Não há opção \cod{routers}, porque a rede interna não tem
+\textit{gateway}. As concessões ficam no arquivo CSV \cod{/\allowbreak{}var/\allowbreak{}lib/\allowbreak{}kea/\allowbreak{}kea-\allowbreak{}leases4.\allowbreak{}csv} e o
+log, em \cod{/\allowbreak{}var/\allowbreak{}log/\allowbreak{}kea/\allowbreak{}kea-\allowbreak{}dhcp4.\allowbreak{}log}. O trecho principal da configuração é:
+\begin{lstlisting}
+"interfaces-config": { "interfaces": [ "enp0s8" ] },
+"valid-lifetime": 3600, "renew-timer": 1800, "rebind-timer": 3150,
+"subnet4": [ {
+  "id": 1, "subnet": "192.168.100.0/24",
+  "pools": [ { "pool": "192.168.100.100 - 192.168.100.150" } ],
+  "option-data": [
+    { "name": "domain-name-servers", "data": "192.168.100.10" },
+    { "name": "domain-name", "data": "empresa.test" } ],
+  "reservations": [ { "hw-address": "08:00:27:39:31:b3",
+                      "ip-address": "192.168.100.20", "hostname": "ubuntu" } ]
+} ]
+\end{lstlisting}
+
+\subsection{Executores \cod{console-\allowbreak{}dhcp-\allowbreak{}apply} e \cod{console-\allowbreak{}dhcp-\allowbreak{}read}}
+O executor de aplicação recusa qualquer configuração que não seja a interface
+\cod{enp0s8} com a sub-rede 192.168.100.0/24. A validação é feita com
+\cod{runuser -\allowbreak{}u \_\allowbreak{}kea -\allowbreak{}-\allowbreak{} kea-\allowbreak{}dhcp4 -\allowbreak{}t}: como \cod{/\allowbreak{}etc/\allowbreak{}kea} pertence a \cod{\_\allowbreak{}kea} com
+modo 750 e o AppArmor nega certas capacidades ao root, validar como root resultava em
+``Unable to open file''; validar como o próprio usuário do serviço resolveu o problema
+e foi registrado como decisão. Em seguida o executor faz cópia, troca o arquivo de forma
+atômica, reinicia o \cod{kea-\allowbreak{}dhcp4-\allowbreak{}server} e confere a unidade ativa, as mensagens
+\cod{DHCP4\_\allowbreak{}CONFIG\_\allowbreak{}COMPLETE} e \cod{DHCP4\_\allowbreak{}STARTED} no log e o \textit{socket}
+192.168.100.10:67, revertendo em caso de falha. O executor de leitura é somente de
+leitura: devolve as concessões (vale a última linha de cada endereço no CSV) e o log com
+filtro e paginação.
+
+\subsection{Operação pelo console}
+A aba DHCP mostra as concessões reais, as reservas, a configuração aplicada, as versões, o
+log do Kea e as tarefas. Uma reserva só é aceita se o MAC for \textit{unicast} válido, o IP
+estiver na sub-rede, fora da faixa dinâmica e do endereço de infraestrutura (.10), sem
+duplicidade e sem conflito com uma concessão ativa de outro cliente.
+
+\subsection{Reserva versus concessão}
+A prova T-DHCP-02 (7/7, 07/12/2026) demonstrou no cliente a diferença entre reserva e
+concessão (\autoref{tab:tdhcp02}).
+
+\begin{table}[htb]
+\caption{Verificações do T-DHCP-02}\label{tab:tdhcp02}
+\centering\scriptsize
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+Passo & Resultado \\
+\midrule
+C0 & estado inicial: reserva e concessão do Ubuntu em .20 \\
+C1 & reserva alterada para .21 pelo console (tarefa concluída) \\
+C2 & o Ubuntu renovou e recebeu .21; a concessão no Kea confere \\
+C3 & reserva removida sem renovar: a concessão .21 continua ativa (reserva $\neq$ concessão) \\
+C4 & reservar .21 para outro MAC com concessão ativa: recusado com 409 \\
+C5 & versão 11 restaurada pelo console: reserva .20 de volta \\
+C6 & o Ubuntu renovou e voltou a .20 \\
+\bottomrule
+\end{tabularx}
+\legend{Fonte: evidência \cod{T-\allowbreak{}DHCP-\allowbreak{}02-\allowbreak{}20261207-\allowbreak{}094852.\allowbreak{}txt}.}
+\end{table}
+
+O T-DHCP-01 já havia mostrado que o cliente sem reserva recebe um endereço da faixa
+(.100) e, com a reserva, o endereço .20; o T-DHCP-EXEC e o T-DHCP-API cobriram a
+recusa de configurações inválidas e de reservas fora da sub-rede, na faixa, duplicadas ou
+em conflito.

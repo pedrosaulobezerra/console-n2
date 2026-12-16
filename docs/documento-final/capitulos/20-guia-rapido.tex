@@ -1,0 +1,36 @@
+\chapter{Guia rápido dos serviços}\label{cap:guia}
+
+Este capítulo reúne, em forma de consulta rápida, como cada serviço é usado pelo
+painel e como o efeito pode ser conferido fora dele, a partir do cliente Ubuntu
+(192.168.100.20) ou do Windows hospedeiro (192.168.56.1). O painel é acessado em
+\cod{https:\allowbreak{}/\allowbreak{}/\allowbreak{}192.\allowbreak{}168.\allowbreak{}56.\allowbreak{}10/\allowbreak{}} pelo Windows ou em \cod{https:\allowbreak{}/\allowbreak{}/\allowbreak{}192.\allowbreak{}168.\allowbreak{}100.\allowbreak{}10/\allowbreak{}} pelo
+Ubuntu. Os exemplos usam valores de demonstração; nenhuma senha ou chave é reproduzida.
+
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{2.2cm}>{\raggedright\arraybackslash}p{6.2cm}>{\raggedright\arraybackslash}p{6.2cm}@{}}
+\caption{Uso e conferência de cada serviço}\label{tab:guia}\\
+\toprule
+\textbf{Serviço} & \textbf{No painel} & \textbf{Conferência} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Serviço} & \textbf{No painel} & \textbf{Conferência} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+Visão geral & Aba Visão geral: CPU, memória, disco, \emph{uptime} e tempo de resposta HTTP, com horário da coleta; dados antigos ficam marcados como desatualizados & Parar o \cod{console-\allowbreak{}n2} por 15~s e observar o aviso de dados desatualizados \\
+HTTP (Apache) & Aba Serviços: estado e saúde do \cod{apache2}, reiniciar com verificação e consultar logs & No Ubuntu: \cod{curl -\allowbreak{}I http:\allowbreak{}/\allowbreak{}/\allowbreak{}site.\allowbreak{}empresa.\allowbreak{}test/\allowbreak{}} \\
+FTP (vsftpd) & Aba Arquivos/FTP: enviar um arquivo, listar e verificar integridade por SHA-256 & O arquivo aparece em \cod{http:\allowbreak{}/\allowbreak{}/\allowbreak{}site.\allowbreak{}empresa.\allowbreak{}test/\allowbreak{}arquivos/\allowbreak{}} e o hash coincide \\
+E-mail (Postfix e Dovecot) & Aba E-mail: enviar mensagem por SMTP, ler a caixa por IMAP e consultar Enviados; fila do Postfix na aba Serviços & A mensagem chega à caixa do destinatário e a cópia aparece em Enviados \\
+SSH & Aba Acesso SSH/Serviços: teste por chave com operação fixa (\cod{hostname}, \cod{uptime}, \cod{disco}, \cod{sessoes}); \cod{MaxAuthTries} versionado & A impressão digital da chave de host exibida coincide com a do servidor \\
+DNS (BIND) & Aba DNS: criar o registro \cod{demo} do tipo A apontando para 192.168.100.61; consultar versões; remover & No Ubuntu: \cod{dig +short demo.\allowbreak{}empresa.\allowbreak{}test} retorna o endereço; após a remoção, NXDOMAIN \\
+DHCP (Kea) & Aba DHCP: concessões ativas, criar ou alterar reserva por MAC, versões e log & No Ubuntu: \cod{sudo networkctl renew} (ou religar a interface) e conferir o novo endereço com \cod{ip -\allowbreak{}4 addr} \\
+Laboratório & Aba Laboratórios: escolher imagem e perfil, solicitar instância e aguardar o estado \cod{disponivel} com IP e porta & Abrir o desktop pelo Remmina (RDP, porta 3389) no endereço exibido \\
+Gateway de APIs & Aba Gateway: réplicas \cod{gw-\allowbreak{}a} e \cod{gw-\allowbreak{}b}, criar consumidor com plano, revogar chave, métricas e modo degradado & \cod{curl -\allowbreak{}-\allowbreak{}cacert ca.\allowbreak{}crt -\allowbreak{}H "X-\allowbreak{}Api-\allowbreak{}Key:\allowbreak{} <chave>" https:\allowbreak{}/\allowbreak{}/\allowbreak{}192.\allowbreak{}168.\allowbreak{}100.\allowbreak{}10:\allowbreak{}8443/\allowbreak{}v1/\allowbreak{}servicos}; sem chave, 401; acima da cota, 429 \\
+Auditoria & Aba Auditoria: filtrar por usuário, ação e resultado & As ações feitas na sessão aparecem com usuário, IP, resultado e horário \\
+Usuários & Aba Usuários (Admin): criar usuário, definir perfil, desativar & Login com o novo usuário respeita o perfil (Leitor recebe 403 ao alterar) \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+
+O certificado público da CA usado no exemplo do gateway pode ser obtido em
+\cod{https:\allowbreak{}/\allowbreak{}/\allowbreak{}192.\allowbreak{}168.\allowbreak{}100.\allowbreak{}10:\allowbreak{}8443/\allowbreak{}gw/\allowbreak{}ca.\allowbreak{}crt}. A chave de API é exibida uma única vez, no
+momento em que o consumidor é criado, e deve ser guardada pelo cliente; o console
+armazena apenas o seu \emph{hash}.

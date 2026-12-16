@@ -1,0 +1,132 @@
+\chapter{Serviços integrados (N1)}\label{cap:servicos-n1}
+
+Com a rede, o Apache e o sítio funcionando, a continuação da N1 concentrou-se nos
+servidores: integrar FTP e Apache, implantar o correio com Postfix e Dovecot, administrar
+o Debian por SSH e comprovar persistência e diagnóstico~\cite{roteiro-n1}. A ideia central
+é que um sistema integrado não precisa ser um único programa: Apache e vsftpd
+compartilham arquivos, Postfix e Dovecot compartilham caixas postais e o SSH permite
+administrar todos eles. A \autoref{tab:mapa-servicos} apresenta o mapa dos serviços.
+
+\begin{table}[htb]
+\caption{Mapa dos serviços da N1}\label{tab:mapa-servicos}
+\centering\small
+\begin{tabularx}{\textwidth}{@{}llX@{}}
+\toprule
+Servidor & Portas TCP & Evidência pelo cliente \\
+\midrule
+Apache & 80 & sítio existente e download dos arquivos publicados \\
+vsftpd & 21 e 30000--30010 & login, \textit{upload} e \textit{download} em modo passivo \\
+Postfix & 25 & envio e entrega interna de mensagens \\
+Dovecot & 143 & caixa de entrada e pasta Enviados no servidor IMAP \\
+OpenSSH & 22 & acesso por chave e administração remota \\
+\bottomrule
+\end{tabularx}
+\legend{Fonte: adaptado de \citeonline{roteiro-n1}.}
+\end{table}
+
+Todo o trabalho ocorreu na rede interna isolada, sem \textit{bridge} nem redirecionamento
+de portas para a Internet, com mensagens fictícias e senhas descartáveis. Os nomes
+\cod{site.\allowbreak{}empresa.\allowbreak{}test} e \cod{mail.\allowbreak{}empresa.\allowbreak{}test} foram inicialmente resolvidos pelo
+arquivo \cod{/\allowbreak{}etc/\allowbreak{}hosts} das duas VMs, que não cria DNS nem registros MX; o DNS real só
+chegou com o incremento~1 (\autoref{cap:dnsdhcp}).
+
+\section{FTP e armazenamento compartilhado}
+O vsftpd foi instalado e sua configuração original foi preservada em cópia. Uma conta
+dedicada, \cod{ftpuser}, recebeu acesso ao diretório \cod{/\allowbreak{}srv/\allowbreak{}portal}, raiz não
+gravável pelo usuário FTP, cujo subdiretório \cod{arquivos} recebe os envios. As diretivas
+principais do \cod{/\allowbreak{}etc/\allowbreak{}vsftpd.\allowbreak{}conf} foram: escuta apenas IPv4 em 192.168.100.10, sem
+acesso anônimo, contas locais com escrita, \cod{local\_\allowbreak{}root=\allowbreak{}/\allowbreak{}srv/\allowbreak{}portal},
+\cod{chroot\_\allowbreak{}local\_\allowbreak{}user=\allowbreak{}YES} (o usuário não sai do diretório), modo passivo nas portas
+30000 a 30010, modo ativo desabilitado, \cod{chmod} desabilitado e lista de usuários
+permitidos contendo apenas \cod{ftpuser}.
+
+No ambiente implantado, \cod{/\allowbreak{}srv/\allowbreak{}portal/\allowbreak{}arquivos} pertence a
+\cod{ftpuser:\allowbreak{}www-\allowbreak{}data} com modo 755: o usuário FTP grava e o Apache, executando como
+\cod{www-\allowbreak{}data}, apenas lê. A conferência foi feita com \cod{namei -\allowbreak{}l}, com
+\cod{sudo -\allowbreak{}u www-\allowbreak{}data test -\allowbreak{}r} (leitura permitida) e com \cod{sudo -\allowbreak{}u www-\allowbreak{}data test -\allowbreak{}w}
+(escrita negada). Os testes no Ubuntu enviaram e baixaram um PDF com \cod{curl} em modo
+passivo, sem senha na linha de comando, e compararam os resumos SHA-256 do original e da
+cópia. Senha incorreta e tentativa de gravar na raiz falharam, como esperado.
+
+\section{Integração FTP e Apache}
+A publicação dos arquivos foi feita pelo próprio Apache, sem PHP nem banco de dados, com
+um \cod{Alias /\allowbreak{}arquivos/\allowbreak{}} para \cod{/\allowbreak{}srv/\allowbreak{}portal/\allowbreak{}arquivos/\allowbreak{}}. A configuração habilita a
+listagem do diretório, restringe o acesso à rede interna e ao \textit{loopback} e só entrega
+arquivos com nomes simples e extensões permitidas (\cod{pdf}, \cod{txt}, \cod{png},
+\cod{jpg}, \cod{jpeg}), sem executar \textit{scripts} enviados nem seguir \textit{links}
+simbólicos. A configuração só foi ativada depois de \cod{apache2ctl configtest} responder
+\textit{Syntax OK}. O sítio ganhou um \textit{link} ``Arquivos do servidor'' e a
+identificação do correio e das portas. A integração foi comprovada abrindo
+\cod{http:\allowbreak{}/\allowbreak{}/\allowbreak{}site.\allowbreak{}empresa.\allowbreak{}test/\allowbreak{}arquivos/\allowbreak{}} no Ubuntu: o arquivo enviado por FTP apareceu
+sem cópia manual, e os resumos SHA-256 do original, da cópia por FTP e da cópia por HTTP
+coincidiram.
+
+\section{Correio eletrônico com Postfix e Dovecot}
+O Postfix foi configurado para entrega interna em Maildir, escutando em 127.0.0.1 e
+192.168.100.10, aceitando clientes da rede interna por um mapa CIDR e rejeitando
+retransmissão para destinos externos (\cod{reject\_\allowbreak{}unauth\_\allowbreak{}destination}). A configuração
+foi validada com \cod{postfix check} e conferida com \cod{postconf -\allowbreak{}n}. Essa
+simplificação não autentica remetentes e, por isso, só é aceitável no laboratório isolado.
+O Dovecot~2.4 recebeu um arquivo complementar que habilita apenas IMAP, define o
+formato Maildir e permite autenticação em texto claro sem TLS, também restrita ao
+laboratório; a autenticação por contas Linux fornecida pelo pacote foi preservada.
+
+As caixas de teste do ambiente implantado são \cod{pedro}, \cod{suporte} e
+\cod{aluno}, no domínio \cod{seusite.\allowbreak{}com}, que difere do \cod{empresa.\allowbreak{}test} sugerido no
+roteiro. O teste com cliente de correio no Ubuntu enviou mensagens entre as contas e
+salvou a cópia em Enviados na própria conta IMAP, e não em pastas locais. Como o SMTP
+não grava em Enviados, aceitação pelo SMTP, entrega ao destinatário e cópia no
+remetente foram tratadas como três evidências distintas, conferidas no servidor com
+\cod{doveadm mailbox list}, \cod{doveadm search} e \cod{postqueue -\allowbreak{}p}.
+
+\section{Administração remota por SSH}
+O OpenSSH foi habilitado e validado com \cod{sshd -\allowbreak{}t}. A primeira conexão a partir do
+Ubuntu só foi aceita depois de comparar a impressão digital da chave de host com a obtida
+no console do Debian (\cod{ssh-\allowbreak{}keygen -\allowbreak{}lf /\allowbreak{}etc/\allowbreak{}ssh/\allowbreak{}ssh\_\allowbreak{}host\_\allowbreak{}ed25519\_\allowbreak{}key.\allowbreak{}pub}). Em
+seguida, foi criada no Ubuntu uma chave Ed25519 exclusiva, instalada no servidor com
+\cod{ssh-\allowbreak{}copy-\allowbreak{}id}, e o servidor passou a recusar login de root e a restringir os usuários
+permitidos. A sessão inicia como usuário comum e usa \cod{sudo} apenas quando necessário.
+Pela sessão SSH foram consultados os estados dos serviços, as portas em escuta, os logs do
+vsftpd e as permissões do diretório de arquivos.
+
+No Debian implantado, a autenticação por senha via SSH é recusada por um módulo
+\cod{pam\_\allowbreak{}winbind} herdado da instalação, enquanto a autenticação por chave funciona. Como
+alterar o PAM sem um plano poderia bloquear o acesso, optou-se por manter a autenticação
+por chave, que é a forma recomendada, e registrar o comportamento como característica do
+ambiente.
+
+\section{Persistência, falhas e observabilidade}
+Os serviços foram habilitados na inicialização (\cod{systemctl enable apache2 vsftpd
+postfix dovecot ssh}) e, depois de reinicializar as VMs, o sítio, o FTP, as caixas postais,
+a pasta Enviados e o SSH foram demonstrados sem repetir comandos. Para a recuperação,
+restaurou-se apenas o arquivo afetado, validou-se e reiniciou-se o serviço
+correspondente; o \textit{snapshot} foi tratado como último recurso, não como substituto do
+diagnóstico. Os experimentos de falha seguiram o roteiro da \autoref{tab:falhas-servicos},
+registrando sintoma, hipótese, diagnóstico, causa, correção e reteste.
+
+\begin{table}[htb]
+\caption{Experimentos de falha dos serviços}\label{tab:falhas-servicos}
+\centering\small
+\begin{tabularx}{\textwidth}{@{}lXX@{}}
+\toprule
+Falha provocada & Efeito esperado & Restauração \\
+\midrule
+Parar o vsftpd & \textit{upload} falha; o HTTP continua lendo os arquivos existentes & iniciar o vsftpd e reenviar \\
+Parar o Apache & o sítio falha; o FTP continua & iniciar o Apache e abrir o sítio \\
+Parar o Dovecot & nova consulta IMAP falha; o SMTP ainda pode entregar & iniciar o Dovecot e sincronizar \\
+Retirar a leitura do grupo de um PDF & o FTP lê; o HTTP falha & restaurar o modo registrado \\
+\bottomrule
+\end{tabularx}
+\legend{Fonte: adaptado de \citeonline{roteiro-n1}.}
+\end{table}
+
+A captura de tráfego na interface interna permitiu identificar HTTP, FTP (controle e
+dados nas portas passivas), SMTP, IMAP e SSH; neste último, o conteúdo aparece cifrado.
+\pendente{registrar as duas falhas efetivamente executadas na N1, com sintoma, hipótese,
+diagnóstico, causa, correção e reteste, e os protocolos identificados na captura.}
+
+\section{Estado ao final da N1}
+Ao final da N1, o ambiente tinha cinco serviços integrados no Debian, acessíveis a partir
+do Ubuntu, com configuração persistente e procedimentos de diagnóstico conhecidos. Toda a
+administração, porém, ainda dependia de comandos manuais no terminal, executados com
+privilégio de superusuário e sem registro. Esse é o problema que a N2 passou a resolver.

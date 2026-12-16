@@ -1,0 +1,388 @@
+\chapter{Arquitetura, dados e implementação}\label{cap:arquitetura}
+
+A arquitetura foi desenhada para que a aplicação nunca precise de privilégio de
+superusuário e para que nenhuma alteração seja apresentada como concluída sem
+confirmação do serviço real. Este capítulo descreve as camadas, as fronteiras de
+confiança, a implantação, o fluxo padrão de uma alteração, o modelo de dados e a
+organização do código.
+
+\section{Componentes}
+
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{2.1cm}>{\raggedright\arraybackslash}p{4.3cm}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{4.6cm}@{}}
+\caption{Camadas da solução}\label{tab:camadas}\\
+\toprule
+\textbf{Camada} & \textbf{Tecnologia} & \textbf{Onde roda} & \textbf{Responsabilidade} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Camada} & \textbf{Tecnologia} & \textbf{Onde roda} & \textbf{Responsabilidade} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+Frontend & HTML + Bootstrap 5 + JavaScript puro + Chart.js (arquivos locais em \cod{app/\allowbreak{}static/\allowbreak{}}) & navegador do Windows ou do Ubuntu & telas, polling de 4–5 s, confirmações, estados por texto; nenhuma regra de autorização \\
+Proxy TLS & nginx 1.26 (réplica \cod{gw-\allowbreak{}a}, porta 443) & Debian & HTTPS, cabeçalhos de segurança, \cod{X-\allowbreak{}Forwarded-\allowbreak{}*} sobrescritos \\
+Backend & Python 3.13 + Flask 3.1 + Flask-Login + Flask-SQLAlchemy & Debian, usuário \cod{consolesvc}, \cod{127.\allowbreak{}0.\allowbreak{}0.\allowbreak{}1:\allowbreak{}5000} & API JSON, sessão, CSRF, perfis, tarefas, versões, auditoria, worker do laboratório \\
+Persistência & SQLite 3 (\cod{/\allowbreak{}var/\allowbreak{}lib/\allowbreak{}console-\allowbreak{}n2/\allowbreak{}data/\allowbreak{}console.\allowbreak{}db}) & Debian & dados da aplicação (seção 06) \\
+Executores & scripts Python/Bash root em \cod{/\allowbreak{}usr/\allowbreak{}local/\allowbreak{}sbin/\allowbreak{}console-\allowbreak{}*}, um por domínio & Debian, chamados com \cod{sudo -\allowbreak{}n} e \cod{argv} fixo & validar e aplicar configuração em BIND, Kea, nginx/gateway e serviços da base, com backup e reversão \\
+Agente remoto & Python + FastAPI + uvicorn (\cod{lab-\allowbreak{}agent}) & Windows, usuário \cod{pedro}, \cod{192.\allowbreak{}168.\allowbreak{}56.\allowbreak{}1:\allowbreak{}8765} & operações fixas no VirtualBox (clonar, ligar, desligar, excluir, métricas do host) \\
+Serviços gerenciados & Apache, vsftpd, Postfix, Dovecot, OpenSSH, BIND, Kea, gateway & Debian & os serviços reais \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+
+A escolha da pilha está registrada na ADR-05 (\autoref{cap:adrs}): a base da N2 já era
+Flask; o Python tem bibliotecas padrão para FTP, SMTP e IMAP e o \textit{paramiko} para
+SSH; o SQLite não exige outro serviço em uma VM de 2,5~GB e suporta o volume do
+laboratório; e o nginx do Debian já fazia a terminação TLS do gateway.
+
+\section{Fronteiras de confiança}
+A \autoref{fig:componentes} organiza os componentes em cinco zonas de confiança, e a
+\autoref{tab:fronteiras} descreve o controle aplicado em cada fronteira.
+\begin{figure}[htb]
+\caption{Componentes e fronteiras de confiança}\label{fig:componentes}
+\centering\includegraphics[width=\textwidth,height=0.55\textheight,keepaspectratio]{figuras/componentes.pdf}
+\legend{Fonte: elaborado pelo autor.}
+\end{figure}
+
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{12cm}@{}}
+\caption{Controles em cada fronteira de confiança}\label{tab:fronteiras}\\
+\toprule
+\textbf{Fronteira} & \textbf{Controle} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Fronteira} & \textbf{Controle} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+Z0 $\rightarrow$ Z1 & só HTTPS (TLS 1.2+), certificado da CA do projeto; HTTP do painel não existe; cabeçalhos \cod{X-\allowbreak{}Frame-\allowbreak{}Options}, \cod{X-\allowbreak{}Content-\allowbreak{}Type-\allowbreak{}Options}, \cod{Referrer-\allowbreak{}Policy}, HSTS \\
+Z1 $\rightarrow$ Z2 & o Flask só escuta em 127.0.0.1; \cod{ProxyFix} aceita \cod{X-\allowbreak{}Forwarded-\allowbreak{}*} só vindo de 127.0.0.1 e o nginx os sobrescreve (o IP da auditoria não é forjável) \\
+dentro de Z2 & toda rota exige sessão, perfil (\cod{papeis}, \cod{\_\allowbreak{}exigir}, \cod{\_\allowbreak{}require}, \cod{autorizar}) e, em escrita, token CSRF + Origin/Referer do próprio painel; expiração por inatividade e absoluta; logout revoga a sessão no servidor \\
+Z2 $\rightarrow$ Z3 & \cod{sudo -\allowbreak{}n} com uma linha por executor em \cod{/\allowbreak{}etc/\allowbreak{}sudoers.\allowbreak{}d/\allowbreak{}console-\allowbreak{}n2}; o executor revalida tudo (lista permitida de zonas, serviços, ações, faixas numéricas), lê arquivos do staging sem seguir links e nunca monta shell com texto do usuário \\
+Z2 $\rightarrow$ Z4 & HTTP na rede host-only, token Bearer de 256 bits, lista \cod{allowed\_\allowbreak{}clients}, firewall do Windows só para 192.168.56.10; o agente aceita só operações fixas em VMs com prefixo \cod{lab-\allowbreak{}} (ADR-03) \\
+Z2 $\rightarrow$ serviços & FTP/SMTP/IMAP com credenciais do \cod{/\allowbreak{}etc/\allowbreak{}console-\allowbreak{}n2.\allowbreak{}env}; SSH por chave Ed25519 com \cod{StrictHostKeyChecking=\allowbreak{}yes} (servidor) ou \cod{accept-\allowbreak{}new} por instância (clones, ADR-L5 em \cod{laboratorio-\allowbreak{}virtual.\allowbreak{}md}) \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+
+\section{Implantação}
+No Windows executam o VirtualBox e o agente do laboratório. No Debian executam, como
+unidades do systemd, o console (\cod{console-\allowbreak{}n2}, usuário \cod{consolesvc}), as réplicas
+nginx (\cod{console-\allowbreak{}gw@a} e \cod{console-\allowbreak{}gw@b}), o controlador do gateway
+(\cod{console-\allowbreak{}gw-\allowbreak{}ctl}, usuário \cod{gwctl}), as duas instâncias da API de serviços
+(\cod{console-\allowbreak{}gw-\allowbreak{}api@9101} e \cod{@9102}, usuário \cod{gwapi}) e os serviços
+gerenciados (\cod{named}, \cod{kea-\allowbreak{}dhcp4-\allowbreak{}server}, \cod{apache2}, \cod{vsftpd},
+\cod{postfix}, \cod{dovecot} e \cod{ssh}). Os dados ficam em
+\cod{/\allowbreak{}var/\allowbreak{}lib/\allowbreak{}console-\allowbreak{}n2/\allowbreak{}\{data,\allowbreak{}staging,\allowbreak{}backups,\allowbreak{}keys\}} e os segredos em
+\cod{/\allowbreak{}etc/\allowbreak{}console-\allowbreak{}n2.\allowbreak{}env} (root, modo 600). O Ubuntu executa o navegador, o \cod{dig},
+o Remmina e o gerador de carga. Os clones do laboratório executam o xrdp e o
+\cod{lab-\allowbreak{}personalize}.
+
+\section{Fluxo padrão de uma alteração}\label{sec:fluxo-padrao}
+DNS, DHCP, gateway e serviços da base seguem o mesmo fluxo, que é o núcleo da
+arquitetura:
+\begin{enumerate}
+  \item O navegador envia \cod{POST} ou \cod{PUT} com o \textit{token} CSRF e uma
+        \cod{Idempotency-\allowbreak{}Key}.
+  \item O Flask confere sessão, CSRF, origem e perfil, e valida a entrada por lista
+        permitida e faixas.
+  \item Cria a tarefa no estado \cod{solicitada}; a mesma chave de idempotência devolve a
+        mesma tarefa.
+  \item Obtém a trava do serviço (se ocupada, responde 409) e passa a tarefa para
+        \cod{em\_\allowbreak{}execucao}.
+  \item Chama \cod{sudo -\allowbreak{}n console-\allowbreak{}<x> <argv>} com prazo máximo. O executor valida com a
+        ferramenta do próprio serviço, faz cópia, aplica, recarrega e confere o resultado
+        servido (SOA, log do Kea, \cod{nginx -\allowbreak{}t}, saudação do serviço, \cod{sshd -\allowbreak{}T}).
+  \item Se confirmado, grava a nova \cod{ConfigVersion}, os dados e a tarefa
+        \cod{concluida}. Se falhou, o executor restaura a cópia e a tarefa fica
+        \cod{falha}, sem mudar o banco. Se o prazo esgotou, a tarefa fica
+        \cod{desconhecido} e é reconciliada pelo estado servido.
+  \item A resposta volta ao navegador e a auditoria é registrada no \cod{after\_\allowbreak{}request}.
+\end{enumerate}
+
+\section{Modelo de dados}
+O sistema lida com três tipos de dado, cada um com um dono diferente
+(\autoref{tab:tipos-dado}). Se o banco se perder, os serviços continuam com a última
+configuração aplicada; o console perde o histórico, não a rede.
+
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{4.2cm}>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}p{4.4cm}@{}}
+\caption{Tipos de dado e fontes da verdade}\label{tab:tipos-dado}\\
+\toprule
+\textbf{Tipo} & \textbf{Onde fica} & \textbf{Dono / fonte da verdade} & \textbf{O console faz} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Tipo} & \textbf{Onde fica} & \textbf{Dono / fonte da verdade} & \textbf{O console faz} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+\textbf{Dados da aplicação} & SQLite \cod{/\allowbreak{}var/\allowbreak{}lib/\allowbreak{}console-\allowbreak{}n2/\allowbreak{}data/\allowbreak{}console.\allowbreak{}db} (consolesvc 750, 1,6 MB em 07/12/2026) & o console & lê e escreve pelo SQLAlchemy (consultas parametrizadas) \\
+\textbf{Concessões DHCP} & \cod{/\allowbreak{}var/\allowbreak{}lib/\allowbreak{}kea/\allowbreak{}kea-\allowbreak{}leases4.\allowbreak{}csv} (memfile do Kea) & o Kea & \textbf{só lê}, por \cod{sudo -\allowbreak{}n console-\allowbreak{}dhcp-\allowbreak{}read leases} (vale a última linha de cada endereço). Nunca grava nem copia para o banco \\
+\textbf{Configuração dos servidores} & arquivos em \cod{/\allowbreak{}etc/\allowbreak{}bind/\allowbreak{}zones/\allowbreak{}}, \cod{/\allowbreak{}etc/\allowbreak{}kea/\allowbreak{}kea-\allowbreak{}dhcp4.\allowbreak{}conf}, \cod{/\allowbreak{}etc/\allowbreak{}console-\allowbreak{}gw/\allowbreak{}}, \cod{/\allowbreak{}etc/\allowbreak{}ssh/\allowbreak{}sshd\_\allowbreak{}config.\allowbreak{}d/\allowbreak{}00-\allowbreak{}console-\allowbreak{}n2.\allowbreak{}conf}, \cod{/\allowbreak{}etc/\allowbreak{}vsftpd.\allowbreak{}conf}, \cod{postconf}, \cod{/\allowbreak{}etc/\allowbreak{}dovecot/\allowbreak{}conf.\allowbreak{}d/\allowbreak{}99-\allowbreak{}console-\allowbreak{}n2.\allowbreak{}conf} & o próprio serviço (é o que está rodando) & gera o conteúdo a partir do banco, aplica pelo executor e guarda uma \textbf{cópia} de cada versão aplicada em \cod{config\_\allowbreak{}version}/\cod{gw\_\allowbreak{}version}. Backups dos arquivos substituídos em \cod{/\allowbreak{}var/\allowbreak{}lib/\allowbreak{}console-\allowbreak{}n2/\allowbreak{}backups/\allowbreak{}} (root 700) \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+
+As ligações entre tabelas são lógicas (colunas com o identificador ou o nome), sem
+\cod{FOREIGN KEY} declarada, porque o histórico (auditoria, eventos e versões) precisa
+sobreviver à remoção da entidade de origem.
+
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{1.3cm}>{\raggedright\arraybackslash}p{7.2cm}>{\raggedright\arraybackslash}p{3.5cm}@{}}
+\caption{Entidades do banco (contagem em 07/12/2026)}\label{tab:entidades}\\
+\toprule
+\textbf{Tabela} & \textbf{Linhas (07/12)} & \textbf{Campos} & \textbf{Observação} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Tabela} & \textbf{Linhas (07/12)} & \textbf{Campos} & \textbf{Observação} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+\cod{user} & 4 & id, username (único), password\_\allowbreak{}hash, role (\cod{Admin}/\cod{Operador}/\cod{Leitor}), ativo & modelo em \cod{main.\allowbreak{}py}; senha só com hash \\
+\cod{audit\_\allowbreak{}event} & 3.635 & id, ts, correlation\_\allowbreak{}id, username, role, action, resource, result, http\_\allowbreak{}status, source\_\allowbreak{}ip, detail & \textbf{imutável} (gatilhos \cod{audit\_\allowbreak{}event\_\allowbreak{}sem\_\allowbreak{}update/\allowbreak{}\_\allowbreak{}sem\_\allowbreak{}delete}) \\
+\cod{sessao\_\allowbreak{}revogada} & 6 & sid, revogada\_\allowbreak{}em & sessões encerradas no logout; entradas mais velhas que a expiração absoluta (8 h) são apagadas sozinhas \\
+\cod{task} & 35 & id, kind (\cod{dns.\allowbreak{}*}, \cod{dhcp.\allowbreak{}*}, \cod{svc.\allowbreak{}*}), resource, status, requested\_\allowbreak{}by, correlation\_\allowbreak{}id, idempotency\_\allowbreak{}key (único), params, result, created\_\allowbreak{}at, started\_\allowbreak{}at, finished\_\allowbreak{}at & estados \cod{solicitada}, \cod{em\_\allowbreak{}execucao}, \cod{concluida}, \cod{falha}, \cod{desconhecido} \\
+\cod{config\_\allowbreak{}version} & 38 & id, service (\cod{dns}/\cod{dhcp}/\cod{svc}), scope (zona, \cod{kea}, \cod{<svc>:\allowbreak{}<param>}), version, serial, content, snapshot, created\_\allowbreak{}by, created\_\allowbreak{}at, task\_\allowbreak{}id, note & só cresce; restaurar cria versão nova \\
+\cod{dns\_\allowbreak{}record} & 9 & id, zone, name, rtype, value, ttl, priority, created\_\allowbreak{}by, created\_\allowbreak{}at, updated\_\allowbreak{}at & \cod{ns1} protegido \\
+\cod{dhcp\_\allowbreak{}reservation} & 1 & id, mac (único), ip (único), hostname, created\_\allowbreak{}by, created\_\allowbreak{}at, updated\_\allowbreak{}at & reserva do Ubuntu .20 \\
+\cod{lab\_\allowbreak{}image} & 1 & id, codigo, vm\_\allowbreak{}base, snapshot, versao, sha256\_\allowbreak{}disco, descricao, ativa, criada\_\allowbreak{}em & \cod{BASE-\allowbreak{}LINUX-\allowbreak{}v1@base-\allowbreak{}v4}; nova versão = nova linha \\
+\cod{lab\_\allowbreak{}profile} & 2 & id, nome, vcpus, memoria\_\allowbreak{}mb, ativo & \cod{pequeno} 1/2048, \cod{medio} 2/3072 \\
+\cod{lab\_\allowbreak{}quota} & 1 & id, user\_\allowbreak{}id (único), max\_\allowbreak{}instancias, max\_\allowbreak{}vcpus, max\_\allowbreak{}memoria\_\allowbreak{}mb, atualizada\_\allowbreak{}em, atualizada\_\allowbreak{}por & sem linha = padrão 1 instância, 2 vCPU, 3072 MiB \\
+\cod{lab\_\allowbreak{}capacity} & 1 & id=1, vcpus, memoria\_\allowbreak{}mb, instancias & capacidade reservável do host (Admin) \\
+\cod{lab\_\allowbreak{}instance} & 6 & id, nome, owner\_\allowbreak{}id, owner\_\allowbreak{}nome, image\_\allowbreak{}id, profile\_\allowbreak{}id, estado, etapa, mac, ip, senha\_\allowbreak{}cifrada, personalizada, idem\_\allowbreak{}key, idem\_\allowbreak{}hash, erro, tentativas, prazo, criada\_\allowbreak{}em, atualizada\_\allowbreak{}em, pronta\_\allowbreak{}em, verificada\_\allowbreak{}em, excluida\_\allowbreak{}em & única por (owner\_\allowbreak{}id, idem\_\allowbreak{}key); senha com Fernet \\
+\cod{lab\_\allowbreak{}reservation} & 6 & id, instance\_\allowbreak{}id (único), user\_\allowbreak{}id, vcpus, memoria\_\allowbreak{}mb, ativa, criada\_\allowbreak{}em, liberada\_\allowbreak{}em & nasce na admissão, liberada em \cod{excluida} \\
+\cod{lab\_\allowbreak{}task} & 17 & id, instance\_\allowbreak{}id, tipo, estado, user\_\allowbreak{}id, usuario, origem (\cod{api}/\cod{reconciliacao}), idem\_\allowbreak{}key, mensagem, criada\_\allowbreak{}em, iniciada\_\allowbreak{}em, concluida\_\allowbreak{}em &  \\
+\cod{lab\_\allowbreak{}event} & 74 & id, momento, instance\_\allowbreak{}id, tipo, usuario, de\_\allowbreak{}estado, para\_\allowbreak{}estado, detalhe & \textbf{imutável} (gatilhos); nunca guarda senha nem token \\
+\cod{gw\_\allowbreak{}plan} & 4 & id, nome, taxa, rajada, dia, atualizado\_\allowbreak{}em, atualizado\_\allowbreak{}por & \cod{padrao}, \cod{alto}, \cod{demo}, \cod{experimento} \\
+\cod{gw\_\allowbreak{}consumer} & 8 & id, nome, plano, prefixo, hash (único), ativa, owner\_\allowbreak{}id, owner\_\allowbreak{}nome, idem\_\allowbreak{}key, criada\_\allowbreak{}em, revogada\_\allowbreak{}em, revogada\_\allowbreak{}por & chave só como SHA-256 \\
+\cod{gw\_\allowbreak{}setting} & 1 & id=1, politica (\cod{local\_\allowbreak{}dividido}/\cod{fechado}/\cod{local\_\allowbreak{}cheio}), atualizado\_\allowbreak{}em, atualizado\_\allowbreak{}por &  \\
+\cod{gw\_\allowbreak{}version} & 24 & id, numero (único), instantaneo, nota, usuario, criada\_\allowbreak{}em & \textbf{imutável} (gatilhos) \\
+\cod{gw\_\allowbreak{}task} & 28 & id, tipo, estado, user\_\allowbreak{}id, usuario, idem\_\allowbreak{}key, alvo, versao, mensagem, criada\_\allowbreak{}em, concluida\_\allowbreak{}em &  \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+
+\subsection{Migrações}
+O projeto não usa uma ferramenta de migração externa: as mudanças de esquema são
+aditivas e idempotentes, executadas na subida do console. \cod{db.\allowbreak{}create\_\allowbreak{}all()} e as
+funções \cod{ensure\_\allowbreak{}schema} criam apenas as tabelas que faltam; os gatilhos de
+imutabilidade são criados com \cod{CREATE TRIGGER IF NOT EXISTS}; a primeira subida
+semeia os usuários \cod{admin}, \cod{operador} e \cod{leitor} e os dados padrão do
+laboratório e do gateway; e o pacote de usuários (\textit{commit} \cod{00d9ea2})
+acrescenta a coluna \cod{user.\allowbreak{}ativo} quando ela falta. Como as migrações só acrescentam
+tabelas e colunas com valor padrão, uma versão anterior do código continua funcionando
+com o banco mais novo.
+
+\subsection{Retenção}
+
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{4.4cm}>{\raggedright\arraybackslash}p{4.2cm}>{\raggedright\arraybackslash}p{6cm}@{}}
+\caption{Retenção de dados}\label{tab:retencao}\\
+\toprule
+\textbf{Dado} & \textbf{Retenção} & \textbf{Como} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Dado} & \textbf{Retenção} & \textbf{Como} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+\cod{audit\_\allowbreak{}event}, \cod{lab\_\allowbreak{}event}, \cod{gw\_\allowbreak{}version} & $\ge$ 1 ano, sem apagar pelo painel & gatilhos; arquivamento anual manual (05-arquitetura.md §5.6) \\
+\cod{config\_\allowbreak{}version} & toda a vida do sistema & é o histórico de restauração \\
+\cod{task}, \cod{lab\_\allowbreak{}task}, \cod{gw\_\allowbreak{}task} & toda a vida do sistema (volume pequeno) & consulta pelas abas (últimas 20) \\
+\cod{sessao\_\allowbreak{}revogada} & 8 h & limpeza automática no logout \\
+\cod{lab\_\allowbreak{}instance} excluída & fica como histórico com \cod{excluida\_\allowbreak{}em}; a senha cifrada é apagada na exclusão &  \\
+Concessões do Kea & política do Kea (\cod{valid-\allowbreak{}lifetime} 3600 s; limpeza do memfile) & fora do console \\
+Backups de arquivos (\cod{backups/\allowbreak{}\{dns,\allowbreak{}dhcp,\allowbreak{}svc\}}; o gateway reverte pela versão anterior em \cod{gw\_\allowbreak{}version}) & manter as 20 últimas por serviço (limpeza manual, manual §11.6) & root 700 \\
+Logs de serviço & journald e logrotate do Debian & fora do console \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+
+\section{Organização do código}
+
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{11cm}@{}}
+\caption{Organização do repositório}\label{tab:repositorio}\\
+\toprule
+\textbf{Caminho} & \textbf{Conteúdo} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Caminho} & \textbf{Conteúdo} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+\cod{main.\allowbreak{}py} & ponto de entrada: app Flask, modelo \cod{User}, login/logout, rotas da N1 (métricas, upload FTP, envio de e-mail, hostname), registro de todos os módulos \\
+\cod{app/\allowbreak{}} & backend (um par \cod{*\_\allowbreak{}service.\allowbreak{}py} regras + \cod{*\_\allowbreak{}routes.\allowbreak{}py} rotas por domínio) \\
+\cod{app/\allowbreak{}templates/\allowbreak{}} & frontend: \cod{login.\allowbreak{}html}, \cod{dashboard.\allowbreak{}html} e um par \cod{\_\allowbreak{}<aba>\_\allowbreak{}section.\allowbreak{}html} + \cod{\_\allowbreak{}<aba>\_\allowbreak{}script.\allowbreak{}html} por aba, incluídos por \cod{\{\% include \%\}} \\
+\cod{app/\allowbreak{}static/\allowbreak{}} & Bootstrap 5, Chart.js e scripts da N1, servidos localmente (sem CDN) \\
+\cod{infra/\allowbreak{}} & executores (\cod{console-\allowbreak{}dns-\allowbreak{}apply}, \cod{sbin/\allowbreak{}console-\allowbreak{}svc}), \cod{bind/\allowbreak{}}, \cod{kea/\allowbreak{}}, \cod{sudoers/\allowbreak{}}, \cod{systemd/\allowbreak{}}, \cod{lab-\allowbreak{}agent/\allowbreak{}} (agente do Windows), \cod{lab-\allowbreak{}base/\allowbreak{}} (receita da imagem) \\
+\cod{gateway/\allowbreak{}} & réplicas (\cod{render\_\allowbreak{}nginx.\allowbreak{}py}, \cod{gw.\allowbreak{}js}), controlador (\cod{ctl/\allowbreak{}}), API (\cod{api/\allowbreak{}}), executores (\cod{sbin/\allowbreak{}}), unidades (\cod{systemd/\allowbreak{}}), \cod{logrotate/\allowbreak{}} e instaladores \cod{instalar\_\allowbreak{}gw\_\allowbreak{}c1.\allowbreak{}.\allowbreak{}c4} \\
+\cod{seguranca/\allowbreak{}}, \cod{servicos/\allowbreak{}}, \cod{usuarios/\allowbreak{}}, \cod{tema/\allowbreak{}} & instaladores idempotentes dos pacotes de 06–07/12 (\cod{-\allowbreak{}-\allowbreak{}verificar} / aplicar / \cod{-\allowbreak{}-\allowbreak{}desfazer}), mantidos para reprodução \\
+\cod{tests/\allowbreak{}} & \cod{test\_\allowbreak{}*.\allowbreak{}py} (pytest, sem serviços reais), \cod{T-\allowbreak{}*.\allowbreak{}py} e \cod{*\_\allowbreak{}integration.\allowbreak{}sh} (aceitação contra o ambiente real), \cod{lab\_\allowbreak{}cli.\allowbreak{}py}/\cod{gw\_\allowbreak{}cli.\allowbreak{}py} (clientes de teste), \cod{gw\_\allowbreak{}carga.\allowbreak{}py}/\cod{gw\_\allowbreak{}experimento.\allowbreak{}py} (experimento) \\
+\cod{evidencias/\allowbreak{}} & resultados com data e hora no nome; \cod{exp/\allowbreak{}} com os CSV do experimento \\
+\cod{docs/\allowbreak{}}, \cod{docs/\allowbreak{}adr/\allowbreak{}} & esta documentação \\
+\cod{.\allowbreak{}env.\allowbreak{}example}, \cod{requirements.\allowbreak{}txt}, \cod{.\allowbreak{}gitignore} & parâmetros fictícios, dependências fixadas, exclusões \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{4.6cm}>{\raggedright\arraybackslash}p{10cm}@{}}
+\caption{Módulos do backend}\label{tab:modulos}\\
+\toprule
+\textbf{Módulo} & \textbf{Responsabilidade} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Módulo} & \textbf{Responsabilidade} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+\cod{app/\allowbreak{}db.\allowbreak{}py}, \cod{app/\allowbreak{}models.\allowbreak{}py} & objeto \cod{db}; \cod{AuditEvent}, \cod{Task}, \cod{DnsRecord}, \cod{ConfigVersion}, \cod{DhcpReservation}; gatilhos de imutabilidade \\
+\cod{app/\allowbreak{}seguranca.\allowbreak{}py} & expiração (inatividade/absoluta), CSRF (token + origem), revogação no logout, \cod{GET /\allowbreak{}api/\allowbreak{}sessao}, 401 JSON nas APIs, \cod{no-\allowbreak{}store} \\
+\cod{app/\allowbreak{}painel\_\allowbreak{}https.\allowbreak{}py} & \cod{ProxyFix} só para 127.0.0.1, cookie \cod{Secure} atrás do HTTPS, \cod{CONSOLE\_\allowbreak{}BIND} \\
+\cod{app/\allowbreak{}audit.\allowbreak{}py} & ganchos \cod{before\_\allowbreak{}request}/\cod{after\_\allowbreak{}request}, limite de login (5/10 min), \cod{GET /\allowbreak{}api/\allowbreak{}audit} \\
+\cod{app/\allowbreak{}usuarios.\allowbreak{}py} & CRUD de usuários (Admin), migração da coluna \cod{ativo} \\
+\cod{app/\allowbreak{}dns\_\allowbreak{}service.\allowbreak{}py}, \cod{app/\allowbreak{}dns\_\allowbreak{}routes.\allowbreak{}py} & validação, geração da zona, serial, chamada do executor, versões, consulta \\
+\cod{app/\allowbreak{}dhcp\_\allowbreak{}service.\allowbreak{}py}, \cod{app/\allowbreak{}dhcp\_\allowbreak{}routes.\allowbreak{}py} & validação de reservas, geração do JSON do Kea, leitura de concessões e log \\
+\cod{app/\allowbreak{}svc\_\allowbreak{}service.\allowbreak{}py}, \cod{app/\allowbreak{}svc\_\allowbreak{}routes.\allowbreak{}py} & estado e saúde dos 5 serviços, ciclo de vida, logs, configuração versionada, teste SSH por chave, fila do Postfix \\
+\cod{app/\allowbreak{}modules/\allowbreak{}metrics.\allowbreak{}py} & CPU/RAM/disco (psutil), uptime, tempo de resposta HTTP do Apache \\
+\cod{app/\allowbreak{}modules/\allowbreak{}ftp\_\allowbreak{}service.\allowbreak{}py}, \cod{ftp\_\allowbreak{}files.\allowbreak{}py}, \cod{app/\allowbreak{}ftp\_\allowbreak{}routes.\allowbreak{}py} & upload/listagem/download pelo FTP (\cod{ftplib}) e conferência de hash pelo HTTP \\
+\cod{app/\allowbreak{}modules/\allowbreak{}email\_\allowbreak{}service.\allowbreak{}py}, \cod{app/\allowbreak{}mail\_\allowbreak{}routes.\allowbreak{}py}, \cod{app/\allowbreak{}mail\_\allowbreak{}accounts.\allowbreak{}py} & envio SMTP + cópia em Enviados (IMAP), leitura das caixas por perfil \\
+\cod{app/\allowbreak{}modules/\allowbreak{}ssh\_\allowbreak{}service.\allowbreak{}py} & troca de hostname (N1) com validação \\
+\cod{app/\allowbreak{}lab\_\allowbreak{}models.\allowbreak{}py}, \cod{lab\_\allowbreak{}service.\allowbreak{}py}, \cod{lab\_\allowbreak{}routes.\allowbreak{}py} & catálogo, perfis, cotas, capacidade, admissão serializada, estados, conexão \\
+\cod{app/\allowbreak{}lab\_\allowbreak{}worker.\allowbreak{}py} & thread que avança estados (tick 3 s) e reconcilia banco $\times$ host (30 s) \\
+\cod{app/\allowbreak{}lab\_\allowbreak{}agent\_\allowbreak{}client.\allowbreak{}py} & cliente HTTP do agente (token, timeouts, \cod{Idempotency-\allowbreak{}Key}) \\
+\cod{app/\allowbreak{}lab\_\allowbreak{}readiness.\allowbreak{}py}, \cod{app/\allowbreak{}lab\_\allowbreak{}personalize.\allowbreak{}py} & IP pelo MAC (concessões do Kea), porta 3389, personalização por SSH \\
+\cod{app/\allowbreak{}gw\_\allowbreak{}models.\allowbreak{}py}, \cod{gw\_\allowbreak{}service.\allowbreak{}py}, \cod{gw\_\allowbreak{}routes.\allowbreak{}py} & planos, consumidores (hash), política, versões imutáveis, aplicação pelo executor, métricas \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+
+\section{Bibliotecas}
+As versões exatas estão em \cod{requirements.\allowbreak{}txt}: Flask 3.1.3, Werkzeug 3.1.9 (\textit{hash}
+de senha PBKDF2), Flask-Login 0.6.3, Flask-SQLAlchemy 3.1.1 e SQLAlchemy 2.1.6, psutil
+7.2.2 (métricas), requests 2.34.2 (sondas HTTP), paramiko 5.1.0 (SSH), cryptography
+50.0.2 (cifra Fernet das senhas do laboratório) e pytest 9.1.1. O agente do Windows usa
+FastAPI e uvicorn. O gateway usa apenas a biblioteca padrão do Python, além do nginx e
+do njs do Debian.
+
+\section{Usuários técnicos, diretórios e unidades}
+
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}p{5cm}@{}}
+\caption{Usuários técnicos}\label{tab:usuarios-tecnicos}\\
+\toprule
+\textbf{Usuário} & \textbf{Para quê} & \textbf{Grupos} & \textbf{Observação} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Usuário} & \textbf{Para quê} & \textbf{Grupos} & \textbf{Observação} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+\cod{consolesvc} (uid 996) & processo do console & \cod{consolesvc}, \cod{adm}, \cod{systemd-\allowbreak{}journal} & sem shell, home \cod{/\allowbreak{}var/\allowbreak{}lib/\allowbreak{}console-\allowbreak{}n2/\allowbreak{}home}; os 2 grupos extras são só para a Visão geral ler o journal (limitação L4) \\
+\cod{gwapi} (995) & API de serviços do gateway & \cod{gwapi} & escuta só em 127.0.0.1 \\
+\cod{gwctl} (994) & controlador do gateway & \cod{gwctl} & lê \cod{/\allowbreak{}etc/\allowbreak{}console-\allowbreak{}gw/\allowbreak{}consumidores.\allowbreak{}json} (root:gwctl 640) \\
+\cod{www-\allowbreak{}data} & réplicas nginx & — &  \\
+\cod{\_\allowbreak{}kea}, \cod{bind} & Kea e BIND & — & o executor DHCP valida como \cod{\_\allowbreak{}kea} \\
+\cod{ftpuser} (1001) & conta FTP usada pelo console & \cod{users} & dona de \cod{/\allowbreak{}srv/\allowbreak{}portal/\allowbreak{}arquivos} (com \cod{www-\allowbreak{}data}) \\
+\cod{labadmin} & conta nos clones do laboratório & — & senha nova por instância \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+
+O arquivo \cod{/\allowbreak{}etc/\allowbreak{}sudoers.\allowbreak{}d/\allowbreak{}console-\allowbreak{}n2} (root, modo 440) concede ao \cod{consolesvc}
+apenas a execução de comandos fixos, sem senha:
+\begin{lstlisting}
+consolesvc ALL=(root) NOPASSWD: /usr/local/sbin/console-dns-apply
+consolesvc ALL=(root) NOPASSWD: /usr/bin/hostnamectl set-hostname *
+consolesvc ALL=(root) NOPASSWD: /usr/local/sbin/console-dhcp-apply
+consolesvc ALL=(root) NOPASSWD: /usr/local/sbin/console-dhcp-read
+consolesvc ALL=(root) NOPASSWD: /usr/local/sbin/console-svc
+\end{lstlisting}
+Os executores do gateway têm arquivo próprio, instalado por
+\cod{gateway/\allowbreak{}instalar\_\allowbreak{}gw\_\allowbreak{}c3\_\allowbreak{}root.\allowbreak{}sh}.
+
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{5cm}>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{7cm}@{}}
+\caption{Diretórios e arquivos de configuração}\label{tab:diretorios}\\
+\toprule
+\textbf{Caminho} & \textbf{Dono / modo} & \textbf{Conteúdo} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Caminho} & \textbf{Dono / modo} & \textbf{Conteúdo} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+\cod{/\allowbreak{}opt/\allowbreak{}console-\allowbreak{}n2} & pedro & clone do repositório + \cod{venv/\allowbreak{}} \\
+\cod{/\allowbreak{}etc/\allowbreak{}console-\allowbreak{}n2.\allowbreak{}env} & root 600 & parâmetros e segredos (lido pelo systemd) \\
+\cod{/\allowbreak{}etc/\allowbreak{}systemd/\allowbreak{}system/\allowbreak{}console-\allowbreak{}n2.\allowbreak{}service} + \cod{.\allowbreak{}service.\allowbreak{}d/\allowbreak{}override.\allowbreak{}conf} & root & unidade (cópia do override em \cod{infra/\allowbreak{}systemd/\allowbreak{}}) \\
+\cod{/\allowbreak{}var/\allowbreak{}lib/\allowbreak{}console-\allowbreak{}n2/\allowbreak{}data} & consolesvc 750 & \cod{console.\allowbreak{}db} e travas \\
+\cod{/\allowbreak{}var/\allowbreak{}lib/\allowbreak{}console-\allowbreak{}n2/\allowbreak{}staging} & consolesvc 750 & propostas de configuração lidas pelos executores \\
+\cod{/\allowbreak{}var/\allowbreak{}lib/\allowbreak{}console-\allowbreak{}n2/\allowbreak{}backups/\allowbreak{}\{dns,\allowbreak{}dhcp,\allowbreak{}svc\}} & root 700 & cópias dos arquivos substituídos \\
+\cod{/\allowbreak{}var/\allowbreak{}lib/\allowbreak{}console-\allowbreak{}n2/\allowbreak{}keys} & consolesvc 700 & chave SSH do console (\cod{console-\allowbreak{}ssh/\allowbreak{}}) e chave de provisionamento do laboratório \\
+\cod{/\allowbreak{}usr/\allowbreak{}local/\allowbreak{}sbin/\allowbreak{}console-\allowbreak{}*} & root 755 & executores \\
+\cod{/\allowbreak{}etc/\allowbreak{}bind/\allowbreak{}named.\allowbreak{}conf.\allowbreak{}local}, \cod{named.\allowbreak{}conf.\allowbreak{}options}, \cod{/\allowbreak{}etc/\allowbreak{}bind/\allowbreak{}zones/\allowbreak{}db.\allowbreak{}*} & root/bind & DNS (modelos em \cod{infra/\allowbreak{}bind/\allowbreak{}}) \\
+\cod{/\allowbreak{}etc/\allowbreak{}kea/\allowbreak{}kea-\allowbreak{}dhcp4.\allowbreak{}conf} & \cod{\_\allowbreak{}kea} 640 & DHCP (modelo em \cod{infra/\allowbreak{}kea/\allowbreak{}}) \\
+\cod{/\allowbreak{}etc/\allowbreak{}console-\allowbreak{}gw/\allowbreak{}\{a,\allowbreak{}b\}/\allowbreak{}nginx.\allowbreak{}conf}, \cod{gw.\allowbreak{}js}, \cod{consumidores.\allowbreak{}json}, \cod{gestao.\allowbreak{}json}, \cod{tls/\allowbreak{}}, \cod{publico/\allowbreak{}ca.\allowbreak{}crt} & root (\cod{tls/\allowbreak{}} 750) & gateway e painel \\
+\cod{/\allowbreak{}var/\allowbreak{}lib/\allowbreak{}console-\allowbreak{}gw-\allowbreak{}ctl} & gwctl 750 & contadores diários persistidos \\
+\cod{/\allowbreak{}etc/\allowbreak{}ssh/\allowbreak{}sshd\_\allowbreak{}config.\allowbreak{}d/\allowbreak{}00-\allowbreak{}console-\allowbreak{}n2.\allowbreak{}conf}, \cod{/\allowbreak{}etc/\allowbreak{}dovecot/\allowbreak{}conf.\allowbreak{}d/\allowbreak{}99-\allowbreak{}console-\allowbreak{}n2.\allowbreak{}conf} & root & drop-ins geridos pelo \cod{console-\allowbreak{}svc} \\
+\cod{C:\allowbreak{}\textbackslash{}lab-\allowbreak{}agent\textbackslash{}lab-\allowbreak{}agent.\allowbreak{}config.\allowbreak{}json}, \cod{C:\allowbreak{}\textbackslash{}lab-\allowbreak{}agent\textbackslash{}data\textbackslash{}token.\allowbreak{}txt} & pedro (Windows) & configuração e token do agente \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{4cm}>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{8cm}@{}}
+\caption{Unidades do systemd}\label{tab:unidades}\\
+\toprule
+\textbf{Unidade} & \textbf{Usuário} & \textbf{Executa} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Unidade} & \textbf{Usuário} & \textbf{Executa} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+\cod{console-\allowbreak{}n2.\allowbreak{}service} & consolesvc & \cod{/\allowbreak{}opt/\allowbreak{}console-\allowbreak{}n2/\allowbreak{}venv/\allowbreak{}bin/\allowbreak{}python3 /\allowbreak{}opt/\allowbreak{}console-\allowbreak{}n2/\allowbreak{}main.\allowbreak{}py} (\cod{Restart=\allowbreak{}always}, \cod{EnvironmentFile=\allowbreak{}/\allowbreak{}etc/\allowbreak{}console-\allowbreak{}n2.\allowbreak{}env}) \\
+\cod{console-\allowbreak{}gw@a}, \cod{console-\allowbreak{}gw@b} & root $\rightarrow$ www-data & nginx com \cod{/\allowbreak{}etc/\allowbreak{}console-\allowbreak{}gw/\allowbreak{}<r>/\allowbreak{}nginx.\allowbreak{}conf} (a: 443 + 8443; b: 8444) \\
+\cod{console-\allowbreak{}gw-\allowbreak{}ctl} & gwctl & controlador 127.0.0.1:9200 \\
+\cod{console-\allowbreak{}gw-\allowbreak{}api@9101}, \cod{@9102} & gwapi & API de serviços \\
+\cod{console-\allowbreak{}ssh-\allowbreak{}recupera} (transitória) & root & religa o SSH 10 min depois de um ''parar'' pelo console \\
+\cod{named}, \cod{kea-\allowbreak{}dhcp4-\allowbreak{}server}, \cod{apache2}, \cod{vsftpd}, \cod{postfix}, \cod{dovecot}, \cod{ssh} & do Debian & serviços gerenciados \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+
+\section{Parâmetros de configuração}
+Os parâmetros ficam em \cod{/\allowbreak{}etc/\allowbreak{}console-\allowbreak{}n2.\allowbreak{}env}, criado a partir do
+\cod{.\allowbreak{}env.\allowbreak{}example}, que traz apenas nomes e valores fictícios. A
+\autoref{tab:parametros} indica como preencher cada valor.
+
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{4.2cm}>{\raggedright\arraybackslash}p{1.6cm}>{\raggedright\arraybackslash}p{4.2cm}>{\raggedright\arraybackslash}p{4.6cm}@{}}
+\caption{Parâmetros do console}\label{tab:parametros}\\
+\toprule
+\textbf{Variável} & \textbf{Obrigatória} & \textbf{Exemplo fictício / padrão} & \textbf{Como preencher} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Variável} & \textbf{Obrigatória} & \textbf{Exemplo fictício / padrão} & \textbf{Como preencher} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+\cod{SECRET\_\allowbreak{}KEY} & sim & — & \cod{python3 -\allowbreak{}c "import secrets;print(secrets.\allowbreak{}token\_\allowbreak{}hex(32))"} \\
+\cod{DATABASE\_\allowbreak{}URL} & sim & \cod{sqlite:\allowbreak{}/\allowbreak{}/\allowbreak{}/\allowbreak{}/\allowbreak{}var/\allowbreak{}lib/\allowbreak{}console-\allowbreak{}n2/\allowbreak{}data/\allowbreak{}console.\allowbreak{}db} & caminho do banco \\
+\cod{SEED\_\allowbreak{}ADMIN\_\allowbreak{}PASS}, \cod{SEED\_\allowbreak{}OPERADOR\_\allowbreak{}PASS}, \cod{SEED\_\allowbreak{}LEITOR\_\allowbreak{}PASS} & na 1ª subida & \cod{troque} & senhas iniciais ($\ge$ 10, letra e número); trocar depois pela aba Usuários \\
+\cod{FTP\_\allowbreak{}HOST}, \cod{FTP\_\allowbreak{}USER}, \cod{FTP\_\allowbreak{}PASS}, \cod{FTP\_\allowbreak{}REMOTE\_\allowbreak{}DIR}, \cod{HTTP\_\allowbreak{}BASE} & sim & \cod{192.\allowbreak{}168.\allowbreak{}100.\allowbreak{}10}, \cod{ftpuser}, \cod{troque}, \cod{arquivos}, \cod{http:\allowbreak{}/\allowbreak{}/\allowbreak{}192.\allowbreak{}168.\allowbreak{}100.\allowbreak{}10/\allowbreak{}arquivos} & conta FTP do portal \\
+\cod{MAIL\_\allowbreak{}PASS\_\allowbreak{}PEDRO}, \cod{MAIL\_\allowbreak{}PASS\_\allowbreak{}SUPORTE}, \cod{MAIL\_\allowbreak{}PASS\_\allowbreak{}ALUNO} & para o e-mail & \cod{troque} & senhas das caixas de teste (\cod{pedro@}, \cod{suporte@}, \cod{aluno@seusite.\allowbreak{}com}) \\
+\cod{LAB\_\allowbreak{}AGENT\_\allowbreak{}URL} & para o lab & \cod{http:\allowbreak{}/\allowbreak{}/\allowbreak{}192.\allowbreak{}168.\allowbreak{}56.\allowbreak{}1:\allowbreak{}8765} & endereço do agente \\
+\cod{LAB\_\allowbreak{}AGENT\_\allowbreak{}TOKEN} (ou \cod{LAB\_\allowbreak{}AGENT\_\allowbreak{}TOKEN\_\allowbreak{}FILE}) & para o lab & — & conteúdo de \cod{C:\allowbreak{}\textbackslash{}lab-\allowbreak{}agent\textbackslash{}data\textbackslash{}token.\allowbreak{}txt} \\
+\cod{LAB\_\allowbreak{}CAP\_\allowbreak{}VCPUS}, \cod{LAB\_\allowbreak{}CAP\_\allowbreak{}MEM\_\allowbreak{}MB}, \cod{LAB\_\allowbreak{}CAP\_\allowbreak{}INSTANCES} & não & 3, 5120, 2 & capacidade inicial reservável (depois o Admin muda pela aba) \\
+\cod{LAB\_\allowbreak{}READY\_\allowbreak{}TIMEOUT\_\allowbreak{}S}, \cod{LAB\_\allowbreak{}TICK\_\allowbreak{}S}, \cod{LAB\_\allowbreak{}RECONCILE\_\allowbreak{}S} & não & 600, 3, 30 & prazos do worker \\
+\cod{LAB\_\allowbreak{}KEY\_\allowbreak{}DIR}, \cod{LAB\_\allowbreak{}SECRET\_\allowbreak{}KEY} & não & \cod{/\allowbreak{}var/\allowbreak{}lib/\allowbreak{}console-\allowbreak{}n2/\allowbreak{}keys}, = \cod{SECRET\_\allowbreak{}KEY} & chave de provisionamento; chave Fernet própria \\
+\cod{SESSAO\_\allowbreak{}INATIVIDADE\_\allowbreak{}MIN}, \cod{SESSAO\_\allowbreak{}ABSOLUTA\_\allowbreak{}MIN} & não & 30, 480 & expiração da sessão \\
+\cod{CONSOLE\_\allowbreak{}BIND} & não & \cod{127.\allowbreak{}0.\allowbreak{}0.\allowbreak{}1} & interface do Flask (não expor sem o nginx) \\
+\cod{CONSOLE\_\allowbreak{}SERVIDOR}, \cod{CONSOLE\_\allowbreak{}SERVIDOR\_\allowbreak{}ROTULO}, \cod{ESCOPO\_\allowbreak{}OPERADOR} & não & \cod{debian}, \cod{Debian • 192.\allowbreak{}168.\allowbreak{}100.\allowbreak{}10}, \cod{debian} & servidor gerenciado e escopo do Operador (lista separada por vírgula) \\
+\cod{CONSOLE\_\allowbreak{}SSH\_\allowbreak{}KEY}, \cod{CONSOLE\_\allowbreak{}SSH\_\allowbreak{}KNOWN\_\allowbreak{}HOSTS}, \cod{CONSOLE\_\allowbreak{}SSH\_\allowbreak{}ALVO} & não & \cod{/\allowbreak{}var/\allowbreak{}lib/\allowbreak{}console-\allowbreak{}n2/\allowbreak{}keys/\allowbreak{}console-\allowbreak{}ssh/\allowbreak{}id\_\allowbreak{}console}, \cod{…/\allowbreak{}known\_\allowbreak{}hosts}, \cod{pedro@127.\allowbreak{}0.\allowbreak{}0.\allowbreak{}1} & teste SSH por chave \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+
+\section{Executor e recuperação de tarefas}
+
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{4cm}>{\raggedright\arraybackslash}p{5.2cm}>{\raggedright\arraybackslash}p{5.4cm}@{}}
+\caption{Recuperação por tipo de falha}\label{tab:recuperacao}\\
+\toprule
+\textbf{Falha} & \textbf{Como o sistema reage} & \textbf{Como o operador recupera} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Falha} & \textbf{Como o sistema reage} & \textbf{Como o operador recupera} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+Configuração inválida (DNS, DHCP, gateway, serviço) & executor recusa antes de instalar ou restaura o backup & nada a fazer; tarefa \cod{falha} mostra o motivo \\
+Mudança válida mas indesejada & — & restaurar versão anterior pela aba (Admin) \\
+Tempo esgotado no executor & tarefa \cod{desconhecido} & reconciliação confere o estado servido; repetir com a mesma \cod{Idempotency-\allowbreak{}Key} é seguro \\
+Console reinicia no meio de um provisionamento & worker retoma do banco & nada (T-VDI-04: 57 s) \\
+Agente do host fora do ar & painel marca ''inacessível''; estados congelados & iniciar \cod{run.\allowbreak{}ps1}; a reconciliação acerta o estado \\
+Controlador do gateway fora & modo degradado \cod{local\_\allowbreak{}dividido} & \cod{systemctl start console-\allowbreak{}gw-\allowbreak{}ctl} \\
+SSH parado pelo console & timer religa em 10 min & ou iniciar pela aba Serviços \\
+Perda de acesso ao painel & — & console da VM no VirtualBox (\cod{pedro}), \cod{systemctl status console-\allowbreak{}n2}, manual §11.5 \\
+Banco corrompido & — & restaurar o backup diário; configurações dos servidores continuam válidas porque ficam nos próprios serviços \\
+Desastre na VM & — & snapshot \cod{dns-\allowbreak{}dhcp-\allowbreak{}ok} + repositório + 10-implantacao.md \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}

@@ -1,0 +1,250 @@
+\chapter{Testes, rastreabilidade e telas}\label{cap:testes}
+
+Este capítulo apresenta a estratégia de verificação adotada, os resultados obtidos em
+cada teste de aceitação, a rastreabilidade entre requisitos, componentes, testes,
+evidências e versões, e as principais telas do painel. Todos os arquivos de evidência
+citados estão na pasta \cod{evidencias/\allowbreak{}} do repositório
+\cite{repositorio}, com data e hora no nome.
+
+\section{Estratégia de testes}
+A verificação foi organizada em cinco níveis, do teste unitário isolado até o
+experimento de desempenho no ambiente real (\autoref{tab:test-estrategia}). Os testes
+unitários usam banco temporário e executores e agente simulados; esses
+\emph{mocks} isolam a lógica, mas não substituem a demonstração: cada incremento foi
+também comprovado no ambiente virtual, com efeito observado no servidor ou no cliente.
+Cada script de aceitação \cod{T-\allowbreak{}*.\allowbreak{}py} grava a evidência com data, \emph{commit}, máquina,
+ação e resultado de cada verificação, e pede as senhas no terminal, nunca por argumento.
+
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}p{4.2cm}>{\raggedright\arraybackslash}p{4.4cm}>{\raggedright\arraybackslash}p{3.6cm}@{}}
+\caption{Níveis de teste}\label{tab:test-estrategia}\\
+\toprule
+\textbf{Nível} & \textbf{O que cobre} & \textbf{Como roda} & \textbf{Onde} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Nível} & \textbf{O que cobre} & \textbf{Como roda} & \textbf{Onde} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+Unitário / componente & validação, autorização por perfil, CSRF, expiração, estados, cota, concorrência, idempotência, geração de configuração, segredos fora do log & pytest com banco temporário, executores e agente \textbf{simulados} (\cod{tests/\allowbreak{}fake\_\allowbreak{}lab\_\allowbreak{}agent.\allowbreak{}py}, \cod{monkeypatch}) & \cod{tests/\allowbreak{}test\_\allowbreak{}*.\allowbreak{}py} · agente: \cod{infra/\allowbreak{}lab-\allowbreak{}agent/\allowbreak{}tests/\allowbreak{}test\_\allowbreak{}agent.\allowbreak{}py} \\
+Integração com executor & executor real contra o serviço real (zona inválida recusada, reversão) & shell no Debian & \cod{tests/\allowbreak{}dns\_\allowbreak{}apply\_\allowbreak{}integration.\allowbreak{}sh}, \cod{dhcp\_\allowbreak{}apply\_\allowbreak{}integration.\allowbreak{}sh} \\
+Integração de API & API do console contra os serviços reais & shell/Python no Debian & \cod{tests/\allowbreak{}dns\_\allowbreak{}api\_\allowbreak{}integration.\allowbreak{}sh}, \cod{dhcp\_\allowbreak{}api\_\allowbreak{}integration.\allowbreak{}sh}, \cod{tests/\allowbreak{}T-\allowbreak{}*.\allowbreak{}py} \\
+Ponta a ponta & painel $\rightarrow$ servidor $\rightarrow$ efeito observado no cliente (Ubuntu, Remmina) & roteiro manual + scripts & \cod{evidencias/\allowbreak{}T-\allowbreak{}DNS-\allowbreak{}01*}, \cod{T-\allowbreak{}DHCP-\allowbreak{}cliente}, T-VDI-02 manual \\
+Desempenho & gateway sob carga controlada (H1–H4) & \cod{tests/\allowbreak{}gw\_\allowbreak{}carga.\allowbreak{}py} no Ubuntu + \cod{gw\_\allowbreak{}experimento.\allowbreak{}py} & \cod{evidencias/\allowbreak{}T-\allowbreak{}GW-\allowbreak{}EXP-\allowbreak{}*.\allowbreak{}md}, \cod{evidencias/\allowbreak{}exp/\allowbreak{}} \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+
+Os testes podem ser repetidos no Debian, com o usuário \cod{pedro}, no diretório
+\cod{/\allowbreak{}opt/\allowbreak{}console-\allowbreak{}n2}:
+\begin{lstlisting}
+./venv/bin/python -m pytest -q tests/                # unitarios (106 em 07/12, ~18 s)
+./venv/bin/python tests/T-SVC-01-servicos.py         # aceitacao de servicos
+./venv/bin/python tests/T-SEG-02-sessao-csrf.py      # sessao e CSRF
+bash tests/dns_api_integration.sh                    # API DNS contra o BIND real
+./venv/bin/python tests/T-VDI-02-provisionamento.py  # laboratorio (agente no ar)
+\end{lstlisting}
+
+\section{Resultados}
+A \autoref{tab:test-resultados} resume os testes executados, o requisito que cada um
+verifica, os passos, o resultado obtido e a evidência correspondente. Rodadas que
+falharam antes da versão final foram mantidas no repositório como histórico, e o motivo
+de cada falha está registrado na própria tabela. Na última regressão, em 07/12/2026,
+os 106 testes automatizados passaram, o T-BASE-final obteve 12 de 12 verificações e a
+implantação a partir de um clone limpo (T-DEP) obteve 12 de 12.
+
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{2.1cm}>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}p{4.4cm}>{\raggedright\arraybackslash}p{2.5cm}>{\raggedright\arraybackslash}p{3.2cm}@{}}
+\caption{Resultados dos testes}\label{tab:test-resultados}\\
+\toprule
+\textbf{ID} & \textbf{Requisito} & \textbf{Passos (resumo)} & \textbf{Obtido} & \textbf{Evidência} \\
+\midrule\endfirsthead
+\toprule
+\textbf{ID} & \textbf{Requisito} & \textbf{Passos (resumo)} & \textbf{Obtido} & \textbf{Evidência} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+pytest & regressão de todos os módulos & \cod{pytest -\allowbreak{}q tests/\allowbreak{}} & \textbf{106 passed} (07/12) & saída no diag de 07/12 \\
+T-BASE (migração) & RF-FTP-01, RF-MON-01 & upload pelo console, hash por FTP e HTTP & OK (30/11, \cod{1528da9}) & \cod{T-\allowbreak{}BASE-\allowbreak{}migracao.\allowbreak{}txt} \\
+T-AUD-01 & RF-AUD-01/02, RF-PERM-01 & leitor tenta upload; admin consulta auditoria & OK (30/11) & \cod{T-\allowbreak{}AUD-\allowbreak{}01.\allowbreak{}txt} \\
+T-DNS-01 & RF-DNS-01 & criar \cod{lab01} A .60 pelo painel; \cod{dig}/\cod{getent} no Ubuntu; remover; consultar de novo & OK (02/12; refeito em 07/12 no T-BASE-final D1–D3) & \cod{T-\allowbreak{}DNS-\allowbreak{}01-\allowbreak{}console.\allowbreak{}txt}, \cod{T-\allowbreak{}DNS-\allowbreak{}01-\allowbreak{}auditoria.\allowbreak{}json}, \cod{T-\allowbreak{}BASE-\allowbreak{}final-\allowbreak{}20261207-\allowbreak{}103542.\allowbreak{}txt} (\cod{T-\allowbreak{}DNS-\allowbreak{}01.\allowbreak{}txt} ficou vazio no commit \cod{58e6d95} e foi mantido como histórico) \\
+T-DNS-02 & RF-DNS-02 & executor com zona inválida, serial menor, \cod{\$INCLUDE} & todos passaram & \cod{T-\allowbreak{}DNS-\allowbreak{}02.\allowbreak{}txt} \\
+T-DNS-API & RF-DNS-01/03, RNF-CONF-02 & CRUD, duplicado, protegido, idempotência, restauração & 10/10 & \cod{T-\allowbreak{}DNS-\allowbreak{}API.\allowbreak{}txt} \\
+T-DHCP-EXEC & RF-DHCP-02 & executor com configuração inválida & OK & \cod{T-\allowbreak{}DHCP-\allowbreak{}EXEC.\allowbreak{}txt} \\
+T-DHCP-API & RF-DHCP-02 & reservas fora da sub-rede, na faixa, duplicadas, conflito & OK & \cod{T-\allowbreak{}DHCP-\allowbreak{}API.\allowbreak{}txt} \\
+T-DHCP-01 & RF-DHCP-01 & sem reserva recebe .100; com reserva, .20 & OK (25/11) & \cod{T-\allowbreak{}DHCP-\allowbreak{}01-\allowbreak{}02.\allowbreak{}txt}, \cod{T-\allowbreak{}DHCP-\allowbreak{}cliente.\allowbreak{}txt} \\
+\textbf{T-DHCP-02 (cliente)} & RF-DHCP-03 & reserva .20$\rightarrow$.21 e renovar; remover reserva sem renovar; reservar IP de concessão ativa; restaurar v1 & \textbf{OK 7/7 (07/12)} & \cod{T-\allowbreak{}DHCP-\allowbreak{}02-\allowbreak{}20261207-\allowbreak{}094852.\allowbreak{}txt} \\
+T-SEG-HTTPS & RNF-SEG-01 & TLS nos 2 IPs, cabeçalhos, cookie, porta 5000 fechada, XFF forjado & 5/5 (06/12) & \cod{T-\allowbreak{}SEG-\allowbreak{}HTTPS-\allowbreak{}20261206-\allowbreak{}154359.\allowbreak{}txt} \\
+T-SEG-02 & RF-AUT-01..03, RNF-SEG-02/03 & S1–S9 (login com token, CSRF, origem, auditoria das recusas, logout por POST e revogação, expiração com relógio controlado) & 9/9 (07/12) & \cod{T-\allowbreak{}SEG-\allowbreak{}02-\allowbreak{}20261207-\allowbreak{}084340.\allowbreak{}txt} \\
+T-SVC-01 & RF-SVC-01..04, RF-SSH-01..03 & V1 estado; V2 Leitor recusado; V3 reiniciar vsftpd; V4 logs e filtro inválido; V5 MaxAuthTries + nova conexão; V6a–c Postfix/Dovecot/vsftpd aplicar e restaurar; V7 parar/iniciar SSH com recuperação armada & 9/9 (07/12) & \cod{T-\allowbreak{}SVC-\allowbreak{}01-\allowbreak{}20261207-\allowbreak{}085355.\allowbreak{}txt} \\
+Usuários & RF-USR-01 & \cod{test\_\allowbreak{}usuarios.\allowbreak{}py} + conferência no navegador & 7 passed + conferido (07/12) & pytest; commit \cod{00d9ea2} \\
+T-VDI-01 & RF-LAB-02 & criar, ligar, desligar, excluir \cod{lab-\allowbreak{}t01} & 18/18 (04/12) & \cod{T-\allowbreak{}VDI-\allowbreak{}01-\allowbreak{}agente-\allowbreak{}20261204-\allowbreak{}165231.\allowbreak{}txt} \\
+T-VDI-02 & RF-LAB-01/02/04, RNF-DES-03 & pedido pelo console até \cod{disponivel}; Remmina no Ubuntu & 18/18 (05/12), 88 s & \cod{T-\allowbreak{}VDI-\allowbreak{}02-\allowbreak{}20261205-\allowbreak{}193233.\allowbreak{}txt} (e \cod{-\allowbreak{}192535}: recusa correta por RAM) \\
+T-VDI-03 & RF-LAB-03, RF-PERM-01 & cota, capacidade, admissões simultâneas, idempotência, perfis & 23/23 (05/12) & \cod{T-\allowbreak{}VDI-\allowbreak{}03-\allowbreak{}20261205-\allowbreak{}195429.\allowbreak{}txt} \\
+T-VDI-04 & RF-LAB-05 & VM desligada/religada fora do console; agente parado; exclusão; reinício do console no meio & 20/20 (05/12) & \cod{T-\allowbreak{}VDI-\allowbreak{}04-\allowbreak{}20261205-\allowbreak{}200229.\allowbreak{}txt} \\
+T-GW-01 & RF-GW-01 & TLS, rotas, 404/405, balanceamento, portas internas fechadas & 20/20 & \cod{T-\allowbreak{}GW-\allowbreak{}01-\allowbreak{}20261206-\allowbreak{}124144.\allowbreak{}txt}, \cod{T-\allowbreak{}GW-\allowbreak{}01-\allowbreak{}ubuntu-\allowbreak{}*} \\
+T-GW-02 & RF-GW-01 & chave válida/inválida, revogação < 5 s & 10/10 & \cod{T-\allowbreak{}GW-\allowbreak{}02-\allowbreak{}20261206-\allowbreak{}133537.\allowbreak{}txt} \\
+T-GW-03 & cota diária & 100 aceitas, 101ª $\rightarrow$ 429, sobrevive ao reinício & 5/5 & \cod{T-\allowbreak{}GW-\allowbreak{}03-\allowbreak{}20261206-\allowbreak{}124210.\allowbreak{}txt} \\
+T-GW-04 (T-EXT-01) & RF-GW-04 & aplicar pelo console, configuração inválida recusada, reload escalonado, reversão & 9/9 & \cod{T-\allowbreak{}GW-\allowbreak{}04-\allowbreak{}20261206-\allowbreak{}134045.\allowbreak{}txt} \\
+T-GW-05 & RF-GW-04, RF-PERM-01 & papéis e auditoria, chave fora dos logs & 9/9 & \cod{T-\allowbreak{}GW-\allowbreak{}05-\allowbreak{}20261206-\allowbreak{}133535.\allowbreak{}txt} \\
+T-GW-06 & resiliência & derrubar instância 9102 e réplica b & 4/4 & \cod{T-\allowbreak{}GW-\allowbreak{}06-\allowbreak{}20261206-\allowbreak{}154537.\allowbreak{}txt} \\
+T-GW-07 & RF-GW-02 & 2$\times$ o limite dividido entre réplicas & 4/4 & \cod{T-\allowbreak{}GW-\allowbreak{}07-\allowbreak{}20261206-\allowbreak{}124258.\allowbreak{}txt} \\
+T-GW-08 (T-EXT-02) & RF-GW-03 & controlador parado e travado & 11/11 & \cod{T-\allowbreak{}GW-\allowbreak{}08-\allowbreak{}20261206-\allowbreak{}125113.\allowbreak{}txt} \\
+T-GW-EXP & RNF-DES-01/02 & P0–P4, 3 repetições & H1–H4 atendem; 700 req/s & \cod{T-\allowbreak{}GW-\allowbreak{}EXP-\allowbreak{}20261206-\allowbreak{}1747.\allowbreak{}md} \\
+T-TEMA-01 & acessibilidade (tema escuro) & contraste nas abas & 25 OK (06/12) & \cod{T-\allowbreak{}TEMA-\allowbreak{}01-\allowbreak{}20261206.\allowbreak{}txt} \\
+\textbf{T-BASE-final} & regressão (RF-MAIL-01, RNF-SEG-04 e base) & HTTP, FTP/publicação, SMTP/IMAP/Enviados após nova sessão, SSH, limite de login 429 & \textbf{OK 12/12 (07/12)}; rodadas anteriores 10/12 (cópia em Enviados) e 11/12 (IP digitado errado no D2) mantidas como histórico & \cod{T-\allowbreak{}BASE-\allowbreak{}final-\allowbreak{}20261207-\allowbreak{}103542.\allowbreak{}txt} \\
+\textbf{T-DEP} & RNF-MAN-01 & clone, venv, \cod{pip install -\allowbreak{}r}, banco novo, subir em porta alternativa, saúde & \textbf{OK 12/12 (07/12)} & \cod{T-\allowbreak{}DEP-\allowbreak{}20261207-\allowbreak{}092732.\allowbreak{}txt} \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+
+A tabela de testes do enunciado \cite{enunciado-n2} corresponde aos testes acima da
+seguinte forma: T-BASE corresponde a T-BASE e T-BASE-final; T-DNS-01/02 a T-DNS-01 e
+T-DNS-02; T-DHCP-01/02 a T-DHCP-01 e T-DHCP-02; T-EXT-01/02 a T-GW-04 e T-GW-08 (os
+testes de extensão do serviço exclusivo); T-VDI-01 a 04 aos testes de mesmo nome; T-SEG a
+T-SEG-HTTPS, T-SEG-02 e T-AUD-01; T-AUD a T-AUD-01; e T-DEP ao teste de mesmo nome.
+
+\section{Rastreabilidade}\label{sec:rastreabilidade}
+A rastreabilidade liga cada requisito ao componente que o implementa, ao teste que o
+verifica, à evidência produzida e ao \emph{commit} que introduziu o comportamento
+(\autoref{tab:rastr}). A versão avaliada é a marcada pela \emph{tag}
+\cod{entrega-\allowbreak{}final-\allowbreak{}n2}, que contém todos esses \emph{commits}. Os requisitos estão
+descritos no \autoref{cap:requisitos}.
+
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}p{4.2cm}>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}p{1.6cm}@{}}
+\caption{Rastreabilidade dos requisitos}\label{tab:rastr}\\
+\toprule
+\textbf{Requisito} & \textbf{Componente} & \textbf{Teste} & \textbf{Evidência} & \textbf{Versão} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Requisito} & \textbf{Componente} & \textbf{Teste} & \textbf{Evidência} & \textbf{Versão} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+RF-AUT-01 login sem detalhar erro & \cod{main.\allowbreak{}py} (\cod{login}), \cod{app/\allowbreak{}seguranca.\allowbreak{}py}, \cod{login.\allowbreak{}html} & T-SEG-02 S1, S2 & \cod{T-\allowbreak{}SEG-\allowbreak{}02-\allowbreak{}20261207-\allowbreak{}084340.\allowbreak{}txt} & \cod{63bd736} \\
+RF-AUT-02 logout invalida a sessão & \cod{app/\allowbreak{}seguranca.\allowbreak{}py} (\cod{encerrar\_\allowbreak{}sessao}, tabela \cod{sessao\_\allowbreak{}revogada}) & T-SEG-02 S8 & \cod{T-\allowbreak{}SEG-\allowbreak{}02-\allowbreak{}20261207-\allowbreak{}084340.\allowbreak{}txt} & \cod{63bd736} \\
+RF-AUT-03 sessão expirada não executa ação & \cod{app/\allowbreak{}seguranca.\allowbreak{}py} (\cod{\_\allowbreak{}antes}), \cod{\_\allowbreak{}csrf.\allowbreak{}html} (401 $\rightarrow$ login) & T-SEG-02 S9, \cod{test\_\allowbreak{}seguranca.\allowbreak{}py} & \cod{T-\allowbreak{}SEG-\allowbreak{}02-\allowbreak{}20261207-\allowbreak{}084340.\allowbreak{}txt} & \cod{63bd736} \\
+RF-USR-01 gestão de usuários & \cod{app/\allowbreak{}usuarios.\allowbreak{}py}, \cod{\_\allowbreak{}usr\_\allowbreak{}*.\allowbreak{}html}, coluna \cod{user.\allowbreak{}ativo} & \cod{test\_\allowbreak{}usuarios.\allowbreak{}py} (7) & saída do pytest (diag de 07/12: 106 passed) & \cod{00d9ea2} \\
+RF-PERM-01 perfis no backend & \cod{papeis()} (DNS/DHCP), \cod{role\_\allowbreak{}required}, \cod{\_\allowbreak{}exigir} (gateway), \cod{\_\allowbreak{}require} (lab), \cod{autorizar()} (serviços) & T-AUD-01, T-GW-05, T-VDI-03, T-SVC-01 V2 & \cod{T-\allowbreak{}AUD-\allowbreak{}01.\allowbreak{}txt}, \cod{T-\allowbreak{}GW-\allowbreak{}05-\allowbreak{}*.\allowbreak{}txt}, \cod{T-\allowbreak{}VDI-\allowbreak{}03-\allowbreak{}*.\allowbreak{}txt}, \cod{T-\allowbreak{}SVC-\allowbreak{}01-\allowbreak{}*.\allowbreak{}txt} & \cod{ea835df}, \cod{2dc886e}, \cod{7a445b2}, \cod{8d61bfd} \\
+RF-MON-01 visão geral com origem, unidade e horário & \cod{app/\allowbreak{}modules/\allowbreak{}metrics.\allowbreak{}py}, \cod{dashboard.\allowbreak{}html} & conferência no navegador & captura da Visão geral (apresentação) & \cod{f105f8b}, \cod{00d9ea2} \\
+RF-MON-02 dados desatualizados & \cod{dashboard.\allowbreak{}html} (\cod{\_\allowbreak{}\_\allowbreak{}falhasMetricas}), partials de cada aba & conferência: parar \cod{console-\allowbreak{}n2} por 15 s & captura (apresentação) & \cod{3c4adfb}, \cod{00d9ea2} \\
+RF-SVC-01 estado e saúde & \cod{app/\allowbreak{}svc\_\allowbreak{}service.\allowbreak{}py} (\cod{estado\_\allowbreak{}servico}), \cod{/\allowbreak{}api/\allowbreak{}svc/\allowbreak{}status} & T-SVC-01 V1 & \cod{T-\allowbreak{}SVC-\allowbreak{}01-\allowbreak{}20261207-\allowbreak{}085355.\allowbreak{}txt} & \cod{8d61bfd} \\
+RF-SVC-02 ciclo de vida com verificação & \cod{infra/\allowbreak{}sbin/\allowbreak{}console-\allowbreak{}svc acao}, \cod{svc\_\allowbreak{}service.\allowbreak{}operar} & T-SVC-01 V3 & \cod{T-\allowbreak{}SVC-\allowbreak{}01-\allowbreak{}20261207-\allowbreak{}085355.\allowbreak{}txt} & \cod{8d61bfd} \\
+RF-SVC-03 logs por serviço & \cod{console-\allowbreak{}svc logs}, \cod{/\allowbreak{}api/\allowbreak{}svc/\allowbreak{}<svc>/\allowbreak{}logs} & T-SVC-01 V4 & \cod{T-\allowbreak{}SVC-\allowbreak{}01-\allowbreak{}20261207-\allowbreak{}085355.\allowbreak{}txt} & \cod{8d61bfd} \\
+RF-SVC-04 configuração versionada & \cod{console-\allowbreak{}svc config}, \cod{config\_\allowbreak{}version (service=\allowbreak{}'svc')} & T-SVC-01 V5, V6a–c & \cod{T-\allowbreak{}SVC-\allowbreak{}01-\allowbreak{}20261207-\allowbreak{}085355.\allowbreak{}txt} & \cod{8d61bfd} \\
+RF-FTP-01 upload/listagem/download/hash & \cod{main.\allowbreak{}py} (\cod{/\allowbreak{}api/\allowbreak{}ftp/\allowbreak{}upload}), \cod{app/\allowbreak{}ftp\_\allowbreak{}routes.\allowbreak{}py}, \cod{app/\allowbreak{}modules/\allowbreak{}ftp\_\allowbreak{}service.\allowbreak{}py} & T-BASE (migração) & \cod{T-\allowbreak{}BASE-\allowbreak{}migracao.\allowbreak{}txt} & \cod{8a0a735} \\
+RF-MAIL-01 SMTP, IMAP, Enviados & \cod{app/\allowbreak{}modules/\allowbreak{}email\_\allowbreak{}service.\allowbreak{}py}, \cod{app/\allowbreak{}mail\_\allowbreak{}routes.\allowbreak{}py}, \cod{app/\allowbreak{}mail\_\allowbreak{}accounts.\allowbreak{}py} & T-BASE-final B5, B6 & \cod{T-\allowbreak{}BASE-\allowbreak{}final-\allowbreak{}20261207-\allowbreak{}103542.\allowbreak{}txt} & \cod{f105f8b}, \cod{b07f015} \\
+RF-MAIL-02 fila do Postfix & \cod{svc\_\allowbreak{}service.\allowbreak{}fila\_\allowbreak{}postfix} (\cod{postqueue -\allowbreak{}j}) & conferência no navegador & captura (apresentação) & \cod{00d9ea2} \\
+RF-SSH-01 teste por chave com host verificado & \cod{svc\_\allowbreak{}service.\allowbreak{}testar\_\allowbreak{}ssh}, \cod{/\allowbreak{}var/\allowbreak{}lib/\allowbreak{}console-\allowbreak{}n2/\allowbreak{}keys/\allowbreak{}console-\allowbreak{}ssh/\allowbreak{}known\_\allowbreak{}hosts} & T-SVC-01 V5 (nova conexão) & \cod{T-\allowbreak{}SVC-\allowbreak{}01-\allowbreak{}20261207-\allowbreak{}085355.\allowbreak{}txt} & \cod{8d61bfd} \\
+RF-SSH-02 \cod{MaxAuthTries} validado & \cod{console-\allowbreak{}svc config ssh} (\cod{sshd -\allowbreak{}t}, \cod{sshd -\allowbreak{}T}) & T-SVC-01 V5 & \cod{T-\allowbreak{}SVC-\allowbreak{}01-\allowbreak{}20261207-\allowbreak{}085355.\allowbreak{}txt} & \cod{8d61bfd} \\
+RF-SSH-03 recuperação independente do SSH & timer \cod{console-\allowbreak{}ssh-\allowbreak{}recupera} & T-SVC-01 V7 & \cod{T-\allowbreak{}SVC-\allowbreak{}01-\allowbreak{}20261207-\allowbreak{}085355.\allowbreak{}txt} & \cod{8d61bfd} \\
+RF-DNS-01 CRUD de registros & \cod{app/\allowbreak{}dns\_\allowbreak{}service.\allowbreak{}py}, \cod{app/\allowbreak{}dns\_\allowbreak{}routes.\allowbreak{}py}, \cod{\_\allowbreak{}dns\_\allowbreak{}*.\allowbreak{}html} & T-DNS-01, T-DNS-API, T-BASE-final D1–D3 & \cod{T-\allowbreak{}BASE-\allowbreak{}final-\allowbreak{}20261207-\allowbreak{}103542.\allowbreak{}txt}, \cod{T-\allowbreak{}DNS-\allowbreak{}01-\allowbreak{}console.\allowbreak{}txt}, \cod{T-\allowbreak{}DNS-\allowbreak{}01-\allowbreak{}auditoria.\allowbreak{}json}, \cod{T-\allowbreak{}DNS-\allowbreak{}API.\allowbreak{}txt} & \cod{dd897b1}, \cod{c3c876e}, \cod{58e6d95} \\
+RF-DNS-02 zona inválida recusada & \cod{infra/\allowbreak{}console-\allowbreak{}dns-\allowbreak{}apply} (\cod{named-\allowbreak{}checkzone}, reversão) & T-DNS-02 (\cod{tests/\allowbreak{}dns\_\allowbreak{}apply\_\allowbreak{}integration.\allowbreak{}sh}) & \cod{T-\allowbreak{}DNS-\allowbreak{}02.\allowbreak{}txt} & \cod{ea835df} \\
+RF-DNS-03 versões e restauração & \cod{config\_\allowbreak{}version (service=\allowbreak{}'dns')}, \cod{/\allowbreak{}api/\allowbreak{}dns/\allowbreak{}restore} & T-DNS-API & \cod{T-\allowbreak{}DNS-\allowbreak{}API.\allowbreak{}txt} & \cod{dd897b1} \\
+RF-DHCP-01 concessões e reservas & \cod{console-\allowbreak{}dhcp-\allowbreak{}read leases}, \cod{/\allowbreak{}api/\allowbreak{}dhcp/\allowbreak{}leases} & T-DHCP-01 & \cod{T-\allowbreak{}DHCP-\allowbreak{}01-\allowbreak{}02.\allowbreak{}txt}, \cod{T-\allowbreak{}DHCP-\allowbreak{}cliente.\allowbreak{}txt} & \cod{6602412}, \cod{ce0c864} \\
+RF-DHCP-02 validação de reservas & \cod{app/\allowbreak{}dhcp\_\allowbreak{}service.\allowbreak{}py}, \cod{console-\allowbreak{}dhcp-\allowbreak{}apply} (validação como \cod{\_\allowbreak{}kea}) & T-DHCP-API, T-DHCP-EXEC & \cod{T-\allowbreak{}DHCP-\allowbreak{}API.\allowbreak{}txt}, \cod{T-\allowbreak{}DHCP-\allowbreak{}EXEC.\allowbreak{}txt} & \cod{ce0c864} \\
+RF-DHCP-03 renovação no cliente; reserva $\neq$ concessão & Kea + aba DHCP & T-DHCP-02 cliente & \cod{T-\allowbreak{}DHCP-\allowbreak{}02-\allowbreak{}20261207-\allowbreak{}094852.\allowbreak{}txt} & \cod{b07f015} \\
+RF-LAB-01 catálogo e perfis & \cod{lab\_\allowbreak{}image}, \cod{lab\_\allowbreak{}profile}, agente \cod{/\allowbreak{}images} & T-VDI-02 & \cod{T-\allowbreak{}VDI-\allowbreak{}02-\allowbreak{}20261205-\allowbreak{}193233.\allowbreak{}txt} & \cod{7a445b2} \\
+RF-LAB-02 clone automático com identidade & agente (\cod{POST /\allowbreak{}instances}, clone vinculado), \cod{app/\allowbreak{}lab\_\allowbreak{}personalize.\allowbreak{}py} & T-VDI-01, T-VDI-02 & \cod{T-\allowbreak{}VDI-\allowbreak{}01-\allowbreak{}agente-\allowbreak{}20261204-\allowbreak{}165231.\allowbreak{}txt}, \cod{T-\allowbreak{}VDI-\allowbreak{}02-\allowbreak{}20261205-\allowbreak{}193233.\allowbreak{}txt} & \cod{7587caa}, \cod{7a445b2} \\
+RF-LAB-03 cota e reserva & \cod{app/\allowbreak{}lab\_\allowbreak{}service.\allowbreak{}py} (admissão serializada) & T-VDI-03, \cod{test\_\allowbreak{}lab\_\allowbreak{}backend.\allowbreak{}py} & \cod{T-\allowbreak{}VDI-\allowbreak{}03-\allowbreak{}20261205-\allowbreak{}195429.\allowbreak{}txt} & \cod{7a445b2} \\
+RF-LAB-04 prontidão RDP & \cod{app/\allowbreak{}lab\_\allowbreak{}readiness.\allowbreak{}py} (Kea + 3389) & T-VDI-02 & \cod{T-\allowbreak{}VDI-\allowbreak{}02-\allowbreak{}20261205-\allowbreak{}193233.\allowbreak{}txt} & \cod{7a445b2} \\
+RF-LAB-05 recuperação e reconciliação & \cod{app/\allowbreak{}lab\_\allowbreak{}worker.\allowbreak{}py} & T-VDI-04 & \cod{T-\allowbreak{}VDI-\allowbreak{}04-\allowbreak{}20261205-\allowbreak{}200229.\allowbreak{}txt} & \cod{7a445b2} \\
+RF-GW-01..04 gateway & ver \autoref{tab:rastr-gw} & T-GW-01 a 08, T-GW-EXP & \cod{T-\allowbreak{}GW-\allowbreak{}*.\allowbreak{}txt}, \cod{T-\allowbreak{}GW-\allowbreak{}EXP-\allowbreak{}20261206-\allowbreak{}1747.\allowbreak{}md}, \cod{exp/\allowbreak{}} & \cod{d6e470e} a \cod{7bb0c3c} \\
+RF-AUD-01 auditoria & \cod{app/\allowbreak{}audit.\allowbreak{}py}, \cod{audit\_\allowbreak{}event} + gatilhos & T-AUD-01, T-SEG-02 S7 & \cod{T-\allowbreak{}AUD-\allowbreak{}01.\allowbreak{}txt}, \cod{T-\allowbreak{}SEG-\allowbreak{}02-\allowbreak{}*.\allowbreak{}txt} & \cod{ea835df} \\
+RF-AUD-02 consulta por perfil & \cod{/\allowbreak{}api/\allowbreak{}audit}, \cod{\_\allowbreak{}aud\_\allowbreak{}*.\allowbreak{}html} & T-AUD-01 & \cod{T-\allowbreak{}AUD-\allowbreak{}01.\allowbreak{}txt} & \cod{ea835df}, \cod{8d61bfd} \\
+RNF-SEG-01 HTTPS e cookies & réplica \cod{gw-\allowbreak{}a} :443, \cod{app/\allowbreak{}painel\_\allowbreak{}https.\allowbreak{}py} & T-SEG-HTTPS, \cod{test\_\allowbreak{}painel\_\allowbreak{}https.\allowbreak{}py} & \cod{T-\allowbreak{}SEG-\allowbreak{}HTTPS-\allowbreak{}20261206-\allowbreak{}154359.\allowbreak{}txt} & \cod{7bb0c3c} \\
+RNF-SEG-02 CSRF & \cod{app/\allowbreak{}seguranca.\allowbreak{}py}, \cod{\_\allowbreak{}csrf.\allowbreak{}html} & T-SEG-02 S3–S7 & \cod{T-\allowbreak{}SEG-\allowbreak{}02-\allowbreak{}20261207-\allowbreak{}084340.\allowbreak{}txt} & \cod{63bd736} \\
+RNF-SEG-03 expiração & \cod{app/\allowbreak{}seguranca.\allowbreak{}py} & T-SEG-02 S9 & \cod{T-\allowbreak{}SEG-\allowbreak{}02-\allowbreak{}20261207-\allowbreak{}084340.\allowbreak{}txt} & \cod{63bd736} \\
+RNF-SEG-04 hash e limite de login & \cod{werkzeug.\allowbreak{}security}, \cod{app/\allowbreak{}audit.\allowbreak{}py} (5 falhas/10 min) & T-BASE-final L1, A1 & \cod{T-\allowbreak{}BASE-\allowbreak{}final-\allowbreak{}20261207-\allowbreak{}103542.\allowbreak{}txt} & \cod{ea835df} \\
+RNF-SEG-05 sem root, executores restritos & \cod{infra/\allowbreak{}systemd/\allowbreak{}console-\allowbreak{}n2-\allowbreak{}override.\allowbreak{}conf}, \cod{infra/\allowbreak{}sudoers/\allowbreak{}console-\allowbreak{}n2} & \cod{sudo -\allowbreak{}l -\allowbreak{}U consolesvc} & diag de 07/12 (anexado à entrega) & \cod{1528da9}, \cod{8d61bfd} \\
+RNF-CONF-01..03 validação, idempotência, desconhecido & \cod{Task}, \cod{Idempotency-\allowbreak{}Key}, travas por serviço & T-DNS-02, T-DHCP-EXEC, T-GW-04, T-VDI-03, T-SVC-01 & respectivos arquivos & vários \\
+RNF-DES-01..02 desempenho do gateway & gateway + \cod{tests/\allowbreak{}gw\_\allowbreak{}carga.\allowbreak{}py} & T-GW-EXP H1, H3 & \cod{T-\allowbreak{}GW-\allowbreak{}EXP-\allowbreak{}20261206-\allowbreak{}1747.\allowbreak{}md} & \cod{7bb0c3c} \\
+RNF-DES-03 tempo do laboratório & worker & T-VDI-02 (88 s) & \cod{T-\allowbreak{}VDI-\allowbreak{}02-\allowbreak{}20261205-\allowbreak{}193233.\allowbreak{}txt} & \cod{7a445b2} \\
+RNF-MAN-01 clone limpo & este conjunto de docs, \cod{requirements.\allowbreak{}txt} & T-DEP & \cod{T-\allowbreak{}DEP-\allowbreak{}20261207-\allowbreak{}092732.\allowbreak{}txt} & \cod{f3619f2} \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+
+Como o gateway de APIs é o serviço exclusivo do projeto, sua rastreabilidade foi
+detalhada em dezesseis itens próprios (\autoref{tab:rastr-gw}), que descem do requisito
+geral RF-GW ao comportamento específico verificado em cada teste. Os itens GW-R06 (cota
+global entre réplicas) e GW-R08 (comportamento na falha do controlador) são os que
+distinguem a solução de um simples \emph{proxy} reverso.
+
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{1.3cm}>{\raggedright\arraybackslash}p{4.6cm}>{\raggedright\arraybackslash}p{4.2cm}>{\raggedright\arraybackslash}p{2.0cm}>{\raggedright\arraybackslash}p{1.9cm}@{}}
+\caption{Rastreabilidade do gateway de APIs}\label{tab:rastr-gw}\\
+\toprule
+\textbf{ID} & \textbf{Requisito} & \textbf{Componente} & \textbf{Teste} & \textbf{Commit} \\
+\midrule\endfirsthead
+\toprule
+\textbf{ID} & \textbf{Requisito} & \textbf{Componente} & \textbf{Teste} & \textbf{Commit} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+GW-R01 & Duas réplicas independentes do gateway com HTTPS pela CA do projeto & \cod{console-\allowbreak{}gw@a} (8443) e \cod{@b} (8444), \cod{gateway/\allowbreak{}render\_\allowbreak{}nginx.\allowbreak{}py}, CA em \cod{/\allowbreak{}etc/\allowbreak{}console-\allowbreak{}gw/\allowbreak{}publico/\allowbreak{}ca.\allowbreak{}crt} & T-GW-01 & \cod{d6e470e} \\
+GW-R02 & Rotas da API de serviços, 404/405 em JSON, balanceamento entre 2 instâncias, \cod{X-\allowbreak{}Request-\allowbreak{}Id}, log JSON & \cod{gateway/\allowbreak{}api/\allowbreak{}console\_\allowbreak{}gw\_\allowbreak{}api.\allowbreak{}py} (9101/9102), upstream \cod{svc} & T-GW-01, pytest \cod{test\_\allowbreak{}gw\_\allowbreak{}render.\allowbreak{}py} & \cod{d6e470e} \\
+GW-R03 & API e controlador inacessíveis pela rede & usuários \cod{gwapi}/\cod{gwctl}, escuta em \cod{127.\allowbreak{}0.\allowbreak{}0.\allowbreak{}1} (ADR-GW-06) & T-GW-01 & \cod{d6e470e} \\
+GW-R04 & Autenticação por chave de API; chave só como hash e fora de logs & \cod{console-\allowbreak{}gw-\allowbreak{}ctl} (\cod{/\allowbreak{}v1/\allowbreak{}decidir}), \cod{gw.\allowbreak{}js} (degradado), ADR-GW-04 & T-GW-02, T-GW-05 P9 & \cod{2ddebac} \\
+GW-R05 & Revogação vale nas 2 réplicas em menos de 5 s & executor + reload do controlador e das réplicas & T-GW-02 A5 & \cod{2ddebac} \\
+GW-R06 & \textbf{Cota global entre réplicas} (taxa + rajada) & balde global no controlador, ADR-GW-02 & T-GW-07, T-GW-EXP H2 & \cod{2ddebac}, commit 4 \\
+GW-R07 & Cota diária somando as réplicas, preservada ao reiniciar o controlador & contadores persistidos em \cod{/\allowbreak{}var/\allowbreak{}lib/\allowbreak{}console-\allowbreak{}gw-\allowbreak{}ctl} & T-GW-03 & \cod{2ddebac} \\
+GW-R08 & \textbf{Comportamento na falha do controlador} (parado e travado) sem 5xx e sem passar do limite global & modo degradado \cod{local\_\allowbreak{}dividido}, tempo máximo de 150 ms, política \cod{fechado}, ADR-GW-03 & T-GW-08, T-GW-EXP H4 & \cod{2ddebac}, commit 4 \\
+GW-R09 & Gestão pelo console com versões imutáveis e aplicação segura (validação, reload escalonado, reversão) & \cod{app/\allowbreak{}gw\_\allowbreak{}service.\allowbreak{}py}, \cod{app/\allowbreak{}gw\_\allowbreak{}routes.\allowbreak{}py}, \cod{console-\allowbreak{}gw-\allowbreak{}apply}, ADR-GW-05 & T-GW-04, pytest \cod{test\_\allowbreak{}gw\_\allowbreak{}backend.\allowbreak{}py} & \cod{2dc886e} \\
+GW-R10 & Papéis Admin/Operador/Leitor no backend e auditoria das ações e recusas & \cod{app/\allowbreak{}gw\_\allowbreak{}routes.\allowbreak{}py}, \cod{app/\allowbreak{}audit.\allowbreak{}py} & T-GW-05 & \cod{2dc886e} \\
+GW-R11 & Métricas e log na aba (p50/p95/p99, custo do gateway, 2xx/401/429/5xx, degradado) & \cod{console-\allowbreak{}gw-\allowbreak{}read}, aba Gateway & pytest \cod{test\_\allowbreak{}gw\_\allowbreak{}read.\allowbreak{}py}, T-GW-05 P3 & \cod{2dc886e} \\
+GW-R12 & Resiliência sob carga: falha de instância e de réplica & upstream com failover, réplicas independentes & T-GW-06 & commit 4 \\
+GW-R13 & Custo do gateway p95 $\le$ 5 ms até 200 req/s (H1) & réplica + controlador & T-GW-EXP H1 (P1) & commit 4 \\
+GW-R14 & Capacidade $\ge$ 300 req/s sustentável, gargalo identificado (H3) & todo o caminho; monitor de CPU por componente & T-GW-EXP H3 (P3) & commit 4 \\
+GW-R15 & Experimento de carga controlada com taxa constante, critérios de parada e 3 repetições & \cod{tests/\allowbreak{}gw\_\allowbreak{}carga.\allowbreak{}py}, \cod{tests/\allowbreak{}gw\_\allowbreak{}experimento.\allowbreak{}py}, ADR-GW-07 & pytest \cod{test\_\allowbreak{}gw\_\allowbreak{}experimento.\allowbreak{}py} & commit 4 \\
+SEG-R01 & Painel do console em HTTPS, cookies Secure/HttpOnly/SameSite, sem IP forjável na auditoria & bloco \cod{painel} da réplica a (443), \cod{app/\allowbreak{}painel\_\allowbreak{}https.\allowbreak{}py} & T-SEG-HTTPS, pytest \cod{test\_\allowbreak{}painel\_\allowbreak{}https.\allowbreak{}py} & commit 4 \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+
+\section{Testes automatizados de regressão}
+Os testes automatizados rodam sem serviços reais, com banco temporário e executores e
+agente simulados. Em 07/12/2026, no Debian, o comando
+\cod{.\allowbreak{}/\allowbreak{}venv/\allowbreak{}bin/\allowbreak{}python -\allowbreak{}m pytest -\allowbreak{}q tests/\allowbreak{}} terminou com 106 testes aprovados em cerca de
+18 segundos, cobrindo os módulos do gateway (\cod{test\_\allowbreak{}gw\_\allowbreak{}*}), do laboratório, do painel
+em HTTPS, da segurança, dos serviços e dos usuários. O agente do host tem 35 testes
+próprios em \cod{infra/\allowbreak{}lab-\allowbreak{}agent/\allowbreak{}tests/\allowbreak{}test\_\allowbreak{}agent.\allowbreak{}py}.
+
+\section{Telas do painel}
+As figuras a seguir mostram as principais abas do console em funcionamento no ambiente
+virtual. Nenhuma senha, \emph{token} ou chave aparece nas capturas.
+
+\begin{figure}[htbp]
+\centering
+\caption{Visão geral do servidor, com uso de CPU, memória e disco, latência HTTP e estado dos serviços da base}\label{fig:tela-visao-geral}
+\includegraphics[width=\textwidth]{figuras/tela-visao-geral.png}
+\par\vspace{0.3em}{\footnotesize Fonte: elaborado pelo autor.\par}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\caption{Aba Arquivos/FTP: envio pelo console, listagem e verificação de integridade por SHA-256}\label{fig:tela-arquivos}
+\includegraphics[width=\textwidth]{figuras/tela-arquivos.png}
+\par\vspace{0.3em}{\footnotesize Fonte: elaborado pelo autor.\par}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\caption{Aba DNS: registros da zona, versões e restauração}\label{fig:tela-dns}
+\includegraphics[width=\textwidth]{figuras/tela-dns.png}
+\par\vspace{0.3em}{\footnotesize Fonte: elaborado pelo autor.\par}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\caption{Aba DHCP: concessões, reservas e versões da configuração do Kea}\label{fig:tela-dhcp}
+\includegraphics[width=\textwidth]{figuras/tela-dhcp.png}
+\par\vspace{0.3em}{\footnotesize Fonte: elaborado pelo autor.\par}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\caption{Aba Laboratórios: capacidade do host, pedido de instância e últimas tarefas}\label{fig:tela-laboratorio}
+\includegraphics[width=\textwidth]{figuras/tela-laboratorio.png}
+\par\vspace{0.3em}{\footnotesize Fonte: elaborado pelo autor.\par}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\caption{Aba Gateway: réplicas, métricas, modo degradado e consumidores de API}\label{fig:tela-gateway}
+\includegraphics[width=\textwidth]{figuras/tela-gateway.png}
+\par\vspace{0.3em}{\footnotesize Fonte: elaborado pelo autor.\par}
+\end{figure}

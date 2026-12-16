@@ -1,0 +1,126 @@
+\chapter{Evolução do projeto}\label{cap:evolucao}
+
+\section{Abordagem e fases}
+O trabalho seguiu uma abordagem incremental, em que cada etapa preserva o que já funciona
+e acrescenta uma capacidade verificável. A N1 construiu a infraestrutura e os serviços
+seguindo o roteiro da disciplina~\cite{roteiro-n1}. A primeira parte da N2 transformou
+esses serviços em um produto de software, o console~\cite{roteiro-n2p1}. O projeto final
+evoluiu o mesmo console e a mesma infraestrutura com quatro incrementos, segurança
+reforçada e documentação de engenharia~\cite{enunciado-n2}. Nenhuma etapa reinstalou o
+que a anterior entregou; as mudanças de comportamento foram documentadas como
+migrações.
+
+\section{Ciclo de trabalho}
+Cada alteração seguiu o mesmo ciclo, aplicado com disciplina ao longo de todo o projeto:
+\begin{enumerate}
+  \item \textbf{Planejamento}: um desenho curto da funcionalidade, com estados, contratos
+        de API, riscos e o teste de aceitação esperado, antes de escrever código;
+  \item \textbf{Cópia de segurança}: todo arquivo existente foi copiado antes de ser
+        alterado (\cod{cp arquivo arquivo.\allowbreak{}bakN}), e as VMs receberam \textit{snapshots}
+        antes de mudanças grandes;
+  \item \textbf{Alteração controlada}: arquivos novos foram criados por inteiro; arquivos
+        existentes foram alterados por \textit{scripts} Python com âncoras exatas, que
+        abortam sem tocar no arquivo quando o trecho esperado não é encontrado. Os pacotes
+        maiores ganharam instaladores idempotentes com as opções \cod{-\allowbreak{}-\allowbreak{}verificar},
+        aplicar e \cod{-\allowbreak{}-\allowbreak{}desfazer};
+  \item \textbf{Validação antes de ativar}: sintaxe conferida com
+        \cod{python3 -\allowbreak{}m py\_\allowbreak{}compile}, \cod{visudo -\allowbreak{}cf}, \cod{named-\allowbreak{}checkzone},
+        \cod{kea-\allowbreak{}dhcp4 -\allowbreak{}t}, \cod{nginx -\allowbreak{}t} ou \cod{sshd -\allowbreak{}t}, conforme o caso, antes de
+        reiniciar qualquer serviço;
+  \item \textbf{Teste e evidência}: um \textit{script} de teste em \cod{tests/\allowbreak{}} e uma
+        evidência em \cod{evidencias/\allowbreak{}} com data, versão do \textit{commit}, ambiente, ação e
+        resultado;
+  \item \textbf{Registro}: um \textit{commit} descrevendo a mudança e o teste que a
+        comprova.
+\end{enumerate}
+
+Algumas regras atravessaram todas as etapas. Nenhum segredo (senha, \textit{token} ou
+chave privada) foi colocado em respostas, no Git ou em logs. Não foram usados
+\cod{chmod 777}, \cod{sudo} irrestrito, campos livres que executem comandos, nem a
+aplicação rodando como root. Os comandos foram executados pelo próprio discente no
+Debian, no Ubuntu e no PowerShell do Windows, e as saídas foram conferidas antes de cada
+passo seguinte. Sempre que possível, a automação do laboratório virtual foi feita pelo
+PowerShell no Windows.
+
+\section{Linha do tempo}
+A \autoref{tab:cronologia} resume as etapas, com os \textit{commits} correspondentes do
+repositório~\cite{repositorio}. A N1 antecede o repositório: seus resultados foram
+preservados e serviram de ponto de partida para o primeiro \textit{commit}.
+
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}p{1.6cm}>{\raggedright\arraybackslash}p{10.4cm}@{}}
+\caption{Cronologia do desenvolvimento}\label{tab:cronologia}\\
+\toprule
+Data & Commit & Etapa e resultado \\
+\midrule\endfirsthead
+\toprule
+Data & Commit & Etapa e resultado \\
+\midrule\endhead
+N1 & -- & Infraestrutura virtualizada (Debian e Ubuntu na rede \cod{lab}), Apache e site, FTP integrado ao Apache, correio com Postfix e Dovecot, SSH por chave, persistência e diagnóstico de falhas \\
+N2 parte 1 & -- & Console Flask com login, visão geral, FTP, e-mail e troca de \textit{hostname} \\
+24/11/2026 & \cod{f105f8b} & Base do console N2 versionada: login, métricas, FTP, e-mail e SSH \\
+24/11/2026 & \cod{6602412} & Configurações do BIND e do Kea; evidências T-DNS e T-DHCP \\
+30/11/2026 & \cod{ea835df} & Auditoria persistente, tarefas, limite de login e teste do executor DNS \\
+30/11/2026 & \cod{1528da9} & Console passa a rodar como \cod{consolesvc} \\
+30/11/2026 & \cod{8a0a735} & Upload por pasta temporária privada; evidência T-BASE refeita \\
+30/11/2026 & \cod{dd897b1} & Módulo DNS: API de registros, versões, tarefas e executor \\
+02/12/2026 & \cod{c3c876e}, \cod{58e6d95} & Aba DNS no painel; evidência T-DNS-01 \\
+02/12/2026 & \cod{ce0c864} & Módulo DHCP: reservas, concessões, versões, logs e executor com validação como \cod{\_\allowbreak{}kea} \\
+04/12/2026 & -- & Agente do Windows e imagem-base; T-VDI-01 18/18 \\
+05--06/12/2026 & \cod{3c4adfb}, \cod{7a445b2}, \cod{7587caa}, \cod{6639027} & Aba DHCP; backend, agente e aba do laboratório virtual; T-VDI-02 a T-VDI-04 \\
+06/12/2026 & \cod{d6e470e}, \cod{2ddebac}, \cod{2dc886e}, \cod{7bb0c3c} & Gateway de APIs em quatro \textit{commits}: réplicas, controlador e cota global, integração ao console, experimento de carga e painel atrás do HTTPS \\
+06/12/2026 & \cod{34040a5} & Tema claro e escuro (acessibilidade) \\
+07/12/2026 & \cod{63bd736} & Segurança do painel: CSRF, expiração de sessão e revogação no logout \\
+07/12/2026 & \cod{8d61bfd} & Serviços da base no painel e aba Auditoria; executor \cod{console-\allowbreak{}svc} \\
+07/12/2026 & \cod{00d9ea2} & Usuários e perfis, fila do Postfix e aviso de dados desatualizados \\
+07/12/2026 & \cod{e119205}, \cod{f3619f2} & Documentação de engenharia, ADRs, README e T-DEP 12/12 \\
+07/12/2026 & \cod{b07f015}, \cod{d34b6f1}, \cod{5e250b5} & T-DHCP-02 7/7, T-BASE-final 12/12, documentação das provas e roteiro da apresentação \\
+16/12/2026 & tag & Apresentação; tag \cod{entrega-\allowbreak{}final-\allowbreak{}n2} \\
+\bottomrule
+\end{longtable}
+
+\section{Funcionalidades da base e incrementos}
+A \autoref{tab:incrementos} relaciona o que veio da N1 e da primeira parte da N2 com o que
+foi acrescentado no projeto final. O serviço exclusivo escolhido foi o \textbf{gateway de
+APIs} (item~12 da lista do enunciado), registrado e aceito pelo professor antes da
+implementação.
+
+{\footnotesize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{2.2cm}>{\raggedright\arraybackslash}p{8.6cm}>{\raggedright\arraybackslash}p{4cm}@{}}
+\caption{Funcionalidades existentes e incrementos}\label{tab:incrementos}\\
+\toprule
+\textbf{Origem} & \textbf{Funcionalidade} & \textbf{Situação na N2} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Origem} & \textbf{Funcionalidade} & \textbf{Situação na N2} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+N2 parte 1 & Login, visão geral com CPU/RAM/disco/uptime, Apache, FTP (upload), e-mail (envio/Enviados), SSH (hostname) & preservado; ganhou HTTPS, CSRF, expiração e auditoria \\
+Projeto final & Aba \textbf{Serviços}: estado, iniciar/parar/reiniciar com verificação, logs por serviço, 1 configuração por serviço com versões, SSH por chave & novo \\
+Projeto final & Aba \textbf{Auditoria} e aba \textbf{Usuários} (Admin) & novo \\
+Incremento 1 & \textbf{DNS} (BIND 9): zona \cod{empresa.\allowbreak{}test} e reversa, CRUD de registros, versões, restauração, consulta & novo \\
+Incremento 2 & \textbf{DHCP} (Kea): faixa, reservas, concessões, validação de conflitos, versões, log & novo \\
+Incremento 3 & \textbf{Laboratório virtual} (VirtualBox): catálogo, perfis, cota, reserva, clone automático, prontidão RDP, recuperação & novo \\
+Incremento 4 & \textbf{Gateway de APIs} (serviço exclusivo, item 12, aceito pelo professor): 2 réplicas nginx, cota global, modo degradado, experimento de carga & novo \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+
+
+\section{O que mudou na infraestrutura desde a N1}\label{sec:mudancas-n1}
+A \autoref{tab:mudancas-n1} resume o que foi preservado, alterado e acrescentado na
+infraestrutura entre a N1 e a entrega final. A regra adotada foi preservar o que
+funcionava e documentar toda mudança de comportamento como migração.
+{\footnotesize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}p{12.3cm}@{}}
+\caption{Preservado, alterado e acrescentado desde a N1}\label{tab:mudancas-n1}\\
+\toprule
+\textbf{Tipo} & \textbf{Item} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Tipo} & \textbf{Item} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+\textbf{Preservado} & Apache e o site ''Avaliação Redes II''; vsftpd com \cod{local\_\allowbreak{}root=\allowbreak{}/\allowbreak{}srv/\allowbreak{}portal} e \cod{/\allowbreak{}srv/\allowbreak{}portal/\allowbreak{}arquivos} (dono \cod{ftpuser:\allowbreak{}www-\allowbreak{}data}, 755); Postfix/Dovecot com as contas de teste; OpenSSH; login e Visão geral do console \\
+\textbf{Alterado} & console passou a rodar como \cod{consolesvc} (antes \cod{pedro}) e a escutar só em 127.0.0.1:5000 atrás do HTTPS (antes 0.0.0.0:5000 em HTTP); Ubuntu de IP fixo para DHCP com reserva; RAM do Debian 4 GB $\rightarrow$ 2,5 GB e do Ubuntu 4 GB $\rightarrow$ 2 GB; \cod{MaxAuthTries}, \cod{max\_\allowbreak{}clients}, \cod{message\_\allowbreak{}size\_\allowbreak{}limit} e \cod{mail\_\allowbreak{}max\_\allowbreak{}userip\_\allowbreak{}connections} passaram a ser geridos pelo console (drop-ins) \\
+\textbf{Acrescentado} & BIND 9 (zonas \cod{empresa.\allowbreak{}test} e reversa); Kea DHCPv4 na \cod{enp0s8}; 3º adaptador host-only do Debian (\cod{enp0s9}, 192.168.56.10) para o agente e o painel; nginx com 2 réplicas, controlador e API do gateway; executores \cod{console-\allowbreak{}dns-\allowbreak{}apply}, \cod{console-\allowbreak{}dhcp-\allowbreak{}apply}, \cod{console-\allowbreak{}dhcp-\allowbreak{}read}, \cod{console-\allowbreak{}gw-\allowbreak{}apply}, \cod{console-\allowbreak{}gw-\allowbreak{}read}, \cod{console-\allowbreak{}gw-\allowbreak{}chaves}, \cod{console-\allowbreak{}svc}; VM \cod{BASE-\allowbreak{}LINUX-\allowbreak{}v1} e agente no Windows; usuários técnicos \cod{consolesvc}, \cod{gwapi}, \cod{gwctl} \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}

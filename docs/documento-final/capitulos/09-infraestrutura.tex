@@ -1,0 +1,228 @@
+\chapter{Infraestrutura e redes}\label{cap:infraestrutura}
+
+Este capítulo descreve a infraestrutura efetivamente implantada na entrega final. Os
+dados foram levantados em 07/12/2026 por dois \textit{scripts} somente de leitura, um no
+Windows (\cod{diag-\allowbreak{}vbox.\allowbreak{}ps1}) e outro no Debian (\cod{diag-\allowbreak{}docs.\allowbreak{}sh}). A infraestrutura
+parte do ambiente da N1 (capítulos~\ref{cap:infra-n1} e~\ref{cap:servicos-n1}) e
+acrescenta uma terceira rede, uma imagem-base para o laboratório e os serviços dos
+incrementos.
+
+\section{Host físico}
+
+{\footnotesize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{3.5cm}>{\raggedright\arraybackslash}p{11.1cm}@{}}
+\caption{Host físico e hipervisor}\label{tab:host}\\
+\toprule
+\textbf{Item} & \textbf{Valor} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Item} & \textbf{Valor} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+Sistema & Windows 11 Home Single Language \\
+Processador & Intel Core i5-13420H (8 núcleos / 12 threads) \\
+RAM & 15,7 GB \\
+Disco C: & 399 GB usados, 77 GB livres \\
+Hipervisor & Oracle VirtualBox 7.2.16 r174877 (\cod{C:\allowbreak{}\textbackslash{}Program Files\textbackslash{}Oracle\textbackslash{}VirtualBox\textbackslash{}VBoxManage.\allowbreak{}exe}, fora do PATH) \\
+Pasta das VMs & \cod{C:\allowbreak{}\textbackslash{}Users\textbackslash{}pedro\textbackslash{}VirtualBox VMs} \\
+Agente do laboratório & \cod{C:\allowbreak{}\textbackslash{}lab-\allowbreak{}agent} (Python, FastAPI + uvicorn), escuta em \cod{192.\allowbreak{}168.\allowbreak{}56.\allowbreak{}1:\allowbreak{}8765}; regra de firewall de entrada \cod{lab-\allowbreak{}agent-\allowbreak{}8765} só para \cod{192.\allowbreak{}168.\allowbreak{}56.\allowbreak{}10} \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+
+\section{Máquinas virtuais}
+A memória das VMs foi reduzida em relação ao início do projeto (de 4~GB para 2,5~GB no
+Debian e para 2~GB no Ubuntu) para deixar espaço no host para uma instância do
+laboratório virtual. Em 07/12 o Debian usava 1,5~GB, com 0,95~GB disponíveis.
+
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{0.8cm}>{\raggedright\arraybackslash}p{1.3cm}>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}p{1.8cm}@{}}
+\caption{Máquinas virtuais}\label{tab:vms}\\
+\toprule
+\textbf{VM} & \textbf{Sistema} & \textbf{vCPU} & \textbf{RAM} & \textbf{Disco} & \textbf{Papel} & \textbf{Snapshots} \\
+\midrule\endfirsthead
+\toprule
+\textbf{VM} & \textbf{Sistema} & \textbf{vCPU} & \textbf{RAM} & \textbf{Disco} & \textbf{Papel} & \textbf{Snapshots} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+\cod{Debian} (hostname \cod{servidor-\allowbreak{}debian}) & Debian GNU/Linux 13 (trixie), kernel 6.12.107 & 2 & 2560 MB & VDI dinâmico 20 GB (\cod{/\allowbreak{}} 19 GB, 45\% usado) & servidor gerenciado: serviços da base, BIND, Kea, gateway, console & \cod{antes-\allowbreak{}dns-\allowbreak{}dhcp}, \cod{dns-\allowbreak{}dhcp-\allowbreak{}ok} \\
+\cod{Ubuntu} (hostname \cod{servidor-\allowbreak{}teste}) & Ubuntu 26.04 LTS (o tipo cadastrado no VirtualBox ainda diz 25.04, o que não afeta o convidado) & 2 & 2048 MB & VDI dinâmico 25 GB & cliente de teste: DHCP, DNS, navegador, Remmina, gerador de carga & \cod{antes-\allowbreak{}dns-\allowbreak{}dhcp}, \cod{dns-\allowbreak{}dhcp-\allowbreak{}ok} \\
+\cod{BASE-\allowbreak{}LINUX-\allowbreak{}v1} & Ubuntu Server 24.04 + Xfce + xrdp & 2 (o perfil do clone decide) & 2048 MB (idem) & VDI 20 GB, cadeia com SHA-256 em \cod{infra/\allowbreak{}lab-\allowbreak{}base/\allowbreak{}BASE-\allowbreak{}LINUX-\allowbreak{}v4.\allowbreak{}versao.\allowbreak{}txt} & imagem-base desligada; só o snapshot \cod{base-\allowbreak{}v4} é clonado & \cod{antes-\allowbreak{}de-\allowbreak{}limpar}, \cod{base-\allowbreak{}v1} \ldots{} \cod{base-\allowbreak{}v4} \\
+\cod{lab-\allowbreak{}<usuario>-\allowbreak{}<id>} & clone vinculado de \cod{BASE-\allowbreak{}LINUX-\allowbreak{}v1@base-\allowbreak{}v4} & 1 ou 2 & 2048 ou 3072 MB & diferencial do clone & instância do laboratório criada pelo console & — \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+
+\section{Redes e endereçamento}
+O ambiente usa três redes. A NAT dá ao Debian saída para atualizações. A rede interna
+\cod{lab} é o segmento do laboratório, sem \textit{gateway}, em que o Kea do Debian é o único
+servidor DHCP. A rede \textit{host-only} liga o Windows ao Debian, para o painel e para as
+chamadas ao agente do laboratório.
+
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{1.6cm}>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}p{4.2cm}>{\raggedright\arraybackslash}p{3.2cm}@{}}
+\caption{Redes do VirtualBox}\label{tab:redes}\\
+\toprule
+\textbf{Rede} & \textbf{Tipo VirtualBox} & \textbf{Sub-rede} & \textbf{Gateway / DHCP} & \textbf{Quem participa} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Rede} & \textbf{Tipo VirtualBox} & \textbf{Sub-rede} & \textbf{Gateway / DHCP} & \textbf{Quem participa} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+NAT & \cod{nat} & 10.0.2.0/24 & 10.0.2.2 (VirtualBox) & Debian (saída para atualizações) \\
+\cod{lab} & Rede interna (\cod{intnet}) & 192.168.100.0/24 & sem gateway; \textbf{DHCP = Kea no Debian} (faixa .100–.150) & Debian, Ubuntu, clones do laboratório \\
+host-only & \cod{VirtualBox Host-\allowbreak{}Only Ethernet Adapter} & 192.168.56.0/24 & host 192.168.56.1; DHCP do VirtualBox ativo em .101–.254 (o Debian usa .10, fixo, fora da faixa) & Windows, Debian \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{1.8cm}>{\raggedright\arraybackslash}p{1.4cm}>{\raggedright\arraybackslash}p{1.9cm}>{\raggedright\arraybackslash}p{2.6cm}>{\raggedright\arraybackslash}p{2.8cm}>{\raggedright\arraybackslash}p{4.1cm}@{}}
+\caption{Endereçamento e interfaces}\label{tab:enderecamento}\\
+\toprule
+\textbf{Máquina} & \textbf{Interface} & \textbf{Adaptador} & \textbf{MAC} & \textbf{IP} & \textbf{Observação} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Máquina} & \textbf{Interface} & \textbf{Adaptador} & \textbf{MAC} & \textbf{IP} & \textbf{Observação} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+Debian & \cod{enp0s3} & nic1 NAT & \cod{08:\allowbreak{}00:\allowbreak{}27:\allowbreak{}28:\allowbreak{}fa:\allowbreak{}c9} & 10.0.2.15/24 (DHCP do NAT) & rota padrão via 10.0.2.2 \\
+Debian & \cod{enp0s8} & nic2 intnet \cod{lab} & \cod{08:\allowbreak{}00:\allowbreak{}27:\allowbreak{}f0:\allowbreak{}7a:\allowbreak{}0f} & \textbf{192.168.100.10/24} fixo & DNS, DHCP, serviços, gateway, painel \\
+Debian & \cod{enp0s9} & nic3 host-only & \cod{08:\allowbreak{}00:\allowbreak{}27:\allowbreak{}71:\allowbreak{}c5:\allowbreak{}b5} & \textbf{192.168.56.10/24} fixo & painel pelo Windows; chamadas ao agente \\
+Ubuntu & \cod{enp0s3} & nic1 intnet \cod{lab} & \cod{08:\allowbreak{}00:\allowbreak{}27:\allowbreak{}39:\allowbreak{}31:\allowbreak{}b3} & \textbf{192.168.100.20} (reserva no Kea) & perfil NM \cod{lab-\allowbreak{}dhcp}; reversão \cod{lab-\allowbreak{}static} \\
+Windows & host-only & — & — & 192.168.56.1/24 & agente :8765 \\
+Clone do lab & nic1 intnet \cod{lab} & — & novo a cada clone (\cod{08:\allowbreak{}00:\allowbreak{}27:\allowbreak{}…}) & dinâmico .100–.150 & o console descobre o IP pelo MAC nas concessões do Kea \\
+BASE-LINUX-v1 & nic1 NAT / nic2 intnet & — & \cod{08:\allowbreak{}00:\allowbreak{}27:\allowbreak{}48:\allowbreak{}53:\allowbreak{}12} / \cod{08:\allowbreak{}00:\allowbreak{}27:\allowbreak{}2e:\allowbreak{}2f:\allowbreak{}e9} & — & desligada; o clone recebe MAC novo \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+
+Os nomes internos ficam na zona \cod{empresa.\allowbreak{}test}, servida em 192.168.100.10:
+\cod{ns1}, \cod{site}, \cod{mail} e \cod{console} apontam para .10 e \cod{ubuntu}, para
+.20; o MX de \cod{@} aponta para \cod{mail}. A zona reversa
+\cod{100.\allowbreak{}168.\allowbreak{}192.\allowbreak{}in-\allowbreak{}addr.\allowbreak{}arpa} tem os PTR de .10 e .20. O BIND escuta em 127.0.0.1 e
+192.168.100.10 e só faz recursão para a rede interna; o próprio Debian resolve nomes
+externos pelos servidores da NAT.
+
+\section{Topologia e fluxos}
+A \autoref{fig:topologia} mostra as máquinas, os serviços, as portas e os fluxos entre eles.
+\begin{figure}[htb]
+\caption{Topologia, portas e fluxos}\label{fig:topologia}
+\centering\includegraphics[width=\textwidth]{figuras/topologia.pdf}
+\legend{Fonte: elaborado pelo autor.}
+\end{figure}
+
+\section{Portas no Debian}
+
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{2.2cm}>{\raggedright\arraybackslash}p{4.2cm}>{\raggedright\arraybackslash}p{3.9cm}>{\raggedright\arraybackslash}p{4.3cm}@{}}
+\caption{Portas e regras de acesso}\label{tab:portas}\\
+\toprule
+\textbf{Porta} & \textbf{Serviço} & \textbf{Escuta em} & \textbf{Quem acessa} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Porta} & \textbf{Serviço} & \textbf{Escuta em} & \textbf{Quem acessa} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+22/tcp & OpenSSH 10.0 & todas & administração (só chave funciona; o PAM do Debian recusa senha) \\
+21/tcp & vsftpd 3.0.5 & todas & backend (upload) e clientes FTP \\
+25/tcp & Postfix 3.10 & todas & envio SMTP \\
+110, 143, 993, 995/tcp & Dovecot 2.4 & todas & leitura IMAP/POP \\
+53/tcp+udp & BIND 9.20 & 127.0.0.1, 192.168.100.10 & rede \cod{lab} \\
+67/udp & Kea DHCPv4 2.6.3 & 192.168.100.10 (\cod{enp0s8}) & rede \cod{lab} \\
+80/tcp & Apache 2.4 & todas & site ''Avaliação Redes II'' e \cod{/\allowbreak{}arquivos/\allowbreak{}} \\
+\textbf{443/tcp} & \textbf{painel do console} (nginx, réplica a) & 192.168.56.10, 192.168.100.10 & navegador do Windows e do Ubuntu \\
+8443, 8444/tcp & réplicas do gateway \cod{gw-\allowbreak{}a}, \cod{gw-\allowbreak{}b} (nginx 1.26 + njs) & 192.168.56.10, 192.168.100.10 & clientes da API \\
+5000/tcp & Flask (console) & \textbf{127.0.0.1} & só o nginx \\
+9101, 9102/tcp & API de serviços (2 instâncias) & 127.0.0.1 & só as réplicas \\
+9200/tcp & controlador do gateway & 127.0.0.1 & réplicas e console \\
+953/tcp & \cod{rndc} & 127.0.0.1 & executor DNS \\
+8765/tcp & agente do laboratório & 192.168.56.1 (Windows) & só o Debian (firewall + lista \cod{allowed\_\allowbreak{}clients} + token) \\
+3389/tcp & xrdp nos clones & IP do clone & Ubuntu cliente (Remmina) e verificação de prontidão \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+
+Também escutam no Debian, sem relação com o projeto e fora do console, o Samba
+(139/445), o CUPS (631, apenas local) e o Avahi (5353/udp), instalados junto com o
+ambiente gráfico. Eles não são gerenciados nem usados.
+
+\section{Dependências entre serviços}
+
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}p{5.6cm}>{\raggedright\arraybackslash}p{5.8cm}@{}}
+\caption{Dependências entre serviços}\label{tab:dependencias}\\
+\toprule
+\textbf{Serviço} & \textbf{Depende de} & \textbf{Se faltar} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Serviço} & \textbf{Depende de} & \textbf{Se faltar} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+Painel (443) & \cod{console-\allowbreak{}gw@a} (nginx) e \cod{console-\allowbreak{}n2} & sem painel; o Flask continua local em 127.0.0.1:5000 \\
+Console (\cod{console-\allowbreak{}n2}) & SQLite, \cod{/\allowbreak{}etc/\allowbreak{}console-\allowbreak{}n2.\allowbreak{}env}, executores no sudoers & serviços continuam funcionando, só não são operados pelo painel \\
+Laboratório & agente no Windows, Kea (IP pelo MAC), rede \cod{lab}, imagem \cod{base-\allowbreak{}v4} & aba mostra ''agente inacessível''; nenhuma transição de estado é inventada \\
+Clientes da rede \cod{lab} & Kea (endereço), BIND (nomes) & o Ubuntu pode voltar ao perfil \cod{lab-\allowbreak{}static} \\
+Gateway & \cod{console-\allowbreak{}gw-\allowbreak{}ctl} (cota) e \cod{console-\allowbreak{}gw-\allowbreak{}api@9101/\allowbreak{}9102} & sem controlador $\rightarrow$ modo degradado; sem uma instância da API $\rightarrow$ failover para a outra \\
+E-mail pelo console & Postfix + Dovecot + senhas em \cod{/\allowbreak{}etc/\allowbreak{}console-\allowbreak{}n2.\allowbreak{}env} & envio/leitura retornam erro, o resto do painel segue \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+
+\section{Migração do cliente para DHCP e reversão}\label{sec:migracao-dhcp}
+A migração foi executada no Ubuntu, com o usuário \cod{vboxuser} e \cod{sudo}:
+\begin{enumerate}
+  \item Antes: perfil \cod{lab-\allowbreak{}static}, com 192.168.100.20 fixo. A reserva
+        \cod{08:\allowbreak{}00:\allowbreak{}27:\allowbreak{}39:\allowbreak{}31:\allowbreak{}b3} $\rightarrow$ 192.168.100.20 já existia no Kea, criada pela aba DHCP.
+  \item Migração: \cod{sudo nmcli con up lab-\allowbreak{}dhcp}.
+  \item Conferência: \cod{ip -\allowbreak{}br addr} mostra 192.168.100.20/24;
+        \cod{resolvectl status enp0s3} mostra o servidor DNS 192.168.100.10 e o domínio
+        \cod{empresa.\allowbreak{}test}; \cod{getent hosts site.\allowbreak{}empresa.\allowbreak{}test} responde 192.168.100.10
+        (evidência \cod{T-\allowbreak{}DHCP-\allowbreak{}cliente.\allowbreak{}txt}).
+  \item Reversão: \cod{sudo nmcli con up lab-\allowbreak{}static} volta ao IP fixo e ao DNS configurado
+        à mão, sem depender do Kea.
+\end{enumerate}
+Como o MAC do Ubuntu é fixo na VM e a reserva entrega o mesmo endereço da N1, o
+cliente manteve 192.168.100.20 em ambas as configurações, e o arquivo \cod{/\allowbreak{}etc/\allowbreak{}hosts}
+deixou de ser necessário para os nomes internos.
+
+\section{Recriação das VMs}
+Todos os comandos abaixo são executados no PowerShell do Windows, com o usuário
+\cod{pedro} e sem privilégio de administrador, salvo indicação, com
+\cod{\$vb =\allowbreak{} "C:\allowbreak{}\textbackslash{}Program Files\textbackslash{}Oracle\textbackslash{}VirtualBox\textbackslash{}VBoxManage.\allowbreak{}exe"}.
+
+\textbf{Debian (servidor).} A VM é criada a partir do ISO \textit{netinst} do Debian~13,
+conferindo o \cod{SHA256SUMS} publicado na mesma pasta:
+\begin{lstlisting}
+& $vb createvm --name Debian --ostype Debian_64 --register
+& $vb modifyvm Debian --memory 2560 --cpus 2 --nic1 nat --nic2 intnet --intnet2 lab `
+    --nic3 hostonly --hostonlyadapter3 "VirtualBox Host-Only Ethernet Adapter"
+& $vb createmedium disk --filename "C:\Users\pedro\VirtualBox VMs\Debian\Debian.vdi" --size 20480
+& $vb storagectl Debian --name SATA --add sata
+& $vb storageattach Debian --storagectl SATA --port 0 --device 0 --type hdd `
+    --medium "C:\Users\pedro\VirtualBox VMs\Debian\Debian.vdi"
+\end{lstlisting}
+Em seguida instala-se o Debian (\textit{hostname} \cod{servidor-\allowbreak{}debian}, usuário
+\cod{pedro} com \cod{sudo}), fixam-se \cod{enp0s8} em 192.168.100.10/24 e \cod{enp0s9}
+em 192.168.56.10/24, ambas sem \textit{gateway}, e instalam-se os pacotes:
+\begin{lstlisting}
+sudo apt install apache2 vsftpd postfix dovecot-imapd dovecot-pop3d openssh-server \
+  bind9 kea-dhcp4-server nginx libnginx-mod-http-js python3-venv git sqlite3
+\end{lstlisting}
+Por fim, aplicam-se as configurações versionadas (\cod{infra/\allowbreak{}bind}, \cod{infra/\allowbreak{}kea}) e
+segue-se o procedimento de implantação do \autoref{cap:implantacao}.
+
+\textbf{Ubuntu (cliente).} A VM é criada com o MAC fixo que mantém a reserva do Kea:
+\begin{lstlisting}
+& $vb createvm --name Ubuntu --ostype Ubuntu_64 --register
+& $vb modifyvm Ubuntu --memory 2048 --cpus 2 --nic1 intnet --intnet1 lab --macaddress1 0800273931B3
+\end{lstlisting}
+Instala-se o Ubuntu Desktop 26.04 LTS e criam-se os perfis \cod{lab-\allowbreak{}dhcp}
+(\cod{ipv4.\allowbreak{}method auto}) e \cod{lab-\allowbreak{}static} (192.168.100.20/24, DNS 192.168.100.10,
+domínio \cod{empresa.\allowbreak{}test}). O Remmina e o \cod{dnsutils} devem ser instalados antes de
+mover a VM para a rede \cod{lab}, que não tem Internet, ou por um adaptador NAT
+temporário.
+
+\textbf{Imagem-base do laboratório.} A receita está em \cod{infra/\allowbreak{}lab-\allowbreak{}base/\allowbreak{}}: o ISO do
+Ubuntu Server 24.04 LTS é conferido pelo \cod{SHA256SUMS}; \cod{01-\allowbreak{}criar-\allowbreak{}base.\allowbreak{}ps1} faz a
+instalação desatendida; no convidado, \cod{02-\allowbreak{}preparar-\allowbreak{}desktop.\allowbreak{}sh} instala Xfce e xrdp,
+\cod{03-\allowbreak{}preparar-\allowbreak{}clonagem.\allowbreak{}sh} instala o \cod{lab-\allowbreak{}personalize} e limpa a identidade, e os
+\textit{scripts} \cod{04} a \cod{06} geram as chaves de host no primeiro \textit{boot}. O
+\textit{snapshot} \cod{base-\allowbreak{}v4} é então registrado com a cadeia de discos e o SHA-256 no
+arquivo \cod{.\allowbreak{}versao.\allowbreak{}txt}. Discos de VM nunca entram no Git.
+
+\textbf{Agente.} Copia-se \cod{infra/\allowbreak{}lab-\allowbreak{}agent} para \cod{C:\allowbreak{}\textbackslash{}lab-\allowbreak{}agent} e
+executam-se \cod{install.\allowbreak{}ps1}, \cod{run.\allowbreak{}ps1} e, como administrador, \cod{firewall.\allowbreak{}ps1}.

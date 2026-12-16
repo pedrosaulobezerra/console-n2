@@ -1,0 +1,142 @@
+\chapter{Infraestrutura virtualizada (N1)}\label{cap:infra-n1}
+
+A primeira etapa teve como objetivo construir, observar e analisar uma infraestrutura
+virtualizada mínima, capaz de representar os princípios de redes de computadores e de
+administração de serviços~\cite{roteiro-n1}. Mais do que obter conectividade, buscou-se
+entender a infraestrutura como uma composição de níveis: virtualização, enlace Ethernet
+virtual, endereçamento e roteamento IP, resolução de vizinhança, transporte, aplicação,
+autenticação, permissões e observabilidade.
+
+\section{Arquitetura experimental}
+O ambiente é formado por duas máquinas virtuais no VirtualBox: um servidor Debian~13 e
+uma estação cliente Ubuntu. O Debian é \textit{multihomed}: possui uma interface NAT, usada
+para instalar pacotes, e uma interface na rede interna isolada \cod{lab}, que atende o
+cliente. A \autoref{fig:topologia-n1} resume a arquitetura e a \autoref{tab:end-n1}, o
+plano de endereçamento.
+
+\begin{figure}[htb]
+\caption{Arquitetura experimental da N1}\label{fig:topologia-n1}
+\centering
+\begin{lstlisting}[frame=none,basicstyle=\ttfamily\scriptsize]
+                Internet
+                    |
+          +-------------------+
+          |  NAT do VirtualBox |
+          +---------+---------+
+                    | enp0s3 (DHCP do NAT, 10.0.2.15)
+          +---------+---------+
+          |  Debian (servidor) |  HTTP :80  FTP :21  SMTP :25
+          |                    |  IMAP :143  SSH :22
+          +---------+---------+
+                    | enp0s8  192.168.100.10/24
+     ===== Rede interna "lab"  192.168.100.0/24 =====
+                    | enp0s3  192.168.100.20/24
+          +---------+---------+
+          |  Ubuntu (cliente)  |
+          +-------------------+
+\end{lstlisting}
+\legend{Fonte: elaborado pelo autor a partir de \citeonline{roteiro-n1}.}
+\end{figure}
+
+\begin{table}[htb]
+\caption{Plano de endereçamento da N1}\label{tab:end-n1}
+\centering\small
+\begin{tabular}{@{}llll@{}}
+\toprule
+Host & Interface & Endereço & Função \\
+\midrule
+Debian & \cod{enp0s3} & DHCP do NAT & acesso externo e instalação de pacotes \\
+Debian & \cod{enp0s8} & 192.168.100.10/24 & serviços para a rede experimental \\
+Ubuntu & \cod{enp0s3} & 192.168.100.20/24 & cliente da rede experimental \\
+\bottomrule
+\end{tabular}
+\legend{Fonte: elaborado pelo autor.}
+\end{table}
+
+A rede experimental 192.168.100.0/24 tem máscara 255.255.255.0, hosts de .1 a .254 e
+\textit{broadcast} em .255. Como os dois hosts estão no mesmo prefixo e no mesmo segmento
+de camada~2, comunicam-se diretamente, sem roteador.
+
+\section{Configuração no VirtualBox}
+Com as VMs desligadas, o adaptador~1 do Debian foi configurado como NAT e o adaptador~2
+como rede interna com o nome \cod{lab}. No Ubuntu, o adaptador~1 foi ligado à mesma
+rede interna \cod{lab}. Ambos os adaptadores foram mantidos com o cabo conectado. O nome
+da rede interna é o que define o domínio de camada~2: VMs em redes internas de nomes
+diferentes ficam em segmentos distintos, ainda que tenham endereços do mesmo prefixo. Uma
+configuração correta de camada~3 não corrige uma separação existente na camada~2.
+
+\section{Configuração IP e roteamento}
+No Debian, as interfaces foram inspecionadas com \cod{ip -\allowbreak{}br link} e
+\cod{ip -\allowbreak{}br addr}, observando estado administrativo e operacional, endereço MAC e
+endereços IPv4 e IPv6. A interface experimental foi ativada e endereçada:
+
+\begin{lstlisting}
+ip link set enp0s8 up
+ip addr add 192.168.100.10/24 dev enp0s8
+ip addr show enp0s8
+ip route
+\end{lstlisting}
+
+Ao associar o prefixo, o núcleo criou a rota conectada
+\cod{192.\allowbreak{}168.\allowbreak{}100.\allowbreak{}0/\allowbreak{}24 dev enp0s8 proto kernel}. A interface NAT recebeu endereço por
+DHCP do VirtualBox (10.0.2.15) e a rota padrão \cod{default via 10.\allowbreak{}0.\allowbreak{}2.\allowbreak{}2 dev enp0s3}.
+Assim, o destino 192.168.100.20 sai pela \cod{enp0s8}, por pertencer ao prefixo
+conectado, e o destino 8.8.8.8 sai pela rota padrão, por não haver prefixo mais
+específico. A conectividade externa foi testada primeiro por endereço
+(\cod{ping -\allowbreak{}c 3 8.\allowbreak{}8.\allowbreak{}8.\allowbreak{}8}) e depois por nome (\cod{ping -\allowbreak{}c 3 deb.\allowbreak{}debian.\allowbreak{}org}), para
+separar falhas de IP de falhas de resolução de nomes.
+
+No Ubuntu, a interface foi ativada e recebeu 192.168.100.20/24 sem \textit{gateway}, já que
+o servidor está no mesmo segmento.
+
+\section{ARP, ICMP e transporte}
+Antes da primeira comunicação, a tabela de vizinhos do Ubuntu (\cod{ip neigh}) não tinha
+entrada para o servidor. Depois de um \cod{ping}, apareceu a associação
+\cod{192.\allowbreak{}168.\allowbreak{}100.\allowbreak{}10 dev enp0s3 lladdr .\allowbreak{}.\allowbreak{}.\allowbreak{} REACHABLE}. A captura
+\cod{tcpdump -\allowbreak{}ni enp0s8 arp} mostrou a sequência esperada: requisição ARP, resposta ARP,
+\textit{echo request} e \textit{echo reply} ICMP. Como o \cod{ping} comprova apenas a
+conectividade ICMP, a disponibilidade do serviço foi verificada nas camadas superiores:
+\cod{nc -\allowbreak{}vz 192.\allowbreak{}168.\allowbreak{}100.\allowbreak{}10 80} para a porta TCP e \cod{curl -\allowbreak{}v} para a aplicação.
+
+\section{Servidor HTTP e sítio}
+O Apache foi instalado (\cod{apt install apache2}) e verificado por duas evidências
+complementares: o estado da unidade no systemd (\cod{systemctl status apache2}) e o
+\textit{socket} em escuta (\cod{ss -\allowbreak{}lntp}), associado a \cod{0.\allowbreak{}0.\allowbreak{}0.\allowbreak{}0:\allowbreak{}80}, o que significa
+aceitar conexões IPv4 por qualquer interface compatível. A página do laboratório foi
+publicada em \cod{/\allowbreak{}var/\allowbreak{}www/\allowbreak{}html} e, depois, desenvolvida como o sítio ``Avaliação Redes
+II'', preservado em todas as etapas seguintes. A análise com \cod{curl -\allowbreak{}v}, local e a
+partir do Ubuntu, permitiu observar método, URI, cabeçalho \cod{Host}, código de status,
+cabeçalhos de resposta e corpo; a captura na porta~80 mostrou o \textit{handshake}
+SYN, SYN-ACK e ACK.
+
+\section{Interpretação sistemática de falhas}
+As mensagens de erro foram tratadas como evidências sobre o estado da pilha de
+protocolos, e não como textos a memorizar. A \autoref{tab:falhas-n1} resume a
+interpretação adotada.
+
+\begin{table}[htb]
+\caption{Interpretação das mensagens de falha}\label{tab:falhas-n1}
+\centering\small
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+Mensagem & Hipóteses e verificação \\
+\midrule
+\textit{Network is unreachable} & ausência de rota válida; inspecionar \cod{ip addr} e \cod{ip route} \\
+\textit{Destination Host Unreachable} & interface, rede virtual, endereço, máscara, ARP ou camada 2 \\
+\textit{Connection refused} & host alcançado, mas sem aplicação na porta, ou rejeição ativa \\
+\textit{Connection timed out} & filtro, descarte silencioso, rota problemática, perda ou host não responsivo \\
+\bottomrule
+\end{tabularx}
+\legend{Fonte: adaptado de \citeonline{roteiro-n1}.}
+\end{table}
+
+\section{Persistência da configuração de rede}
+Os comandos \cod{ip addr add} são temporários. Para que os endereços sobrevivessem à
+reinicialização, foi usado o gerenciador de rede já responsável por cada interface: o
+NetworkManager no Ubuntu e a configuração do Debian. Os endereços 192.168.100.10/24 e
+192.168.100.20/24 foram preservados, sem \textit{gateway} interno; a rota externa do Debian
+continuou na NAT. Depois de reinicializar as VMs, a rede e os serviços voltaram sem repetir
+comandos. No Ubuntu, a configuração estática ficou registrada no perfil
+\cod{lab-\allowbreak{}static}, que mais tarde serviu de caminho de reversão na migração para DHCP
+(\autoref{sec:migracao-dhcp}).
+\pendente{confirmar o arquivo/gerenciador usado no Debian na N1 (\cod{/\allowbreak{}etc/\allowbreak{}network/\allowbreak{}interfaces} ou NetworkManager) e anexar a evidência da reinicialização.}

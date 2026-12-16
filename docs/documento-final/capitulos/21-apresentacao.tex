@@ -1,0 +1,80 @@
+\chapter{Apresentação}\label{cap:apresentacao}
+
+A apresentação do projeto está marcada para 16/12/2026 e tem duração de dez minutos. O
+painel é aberto no Windows hospedeiro e o cliente Ubuntu fica em uma segunda janela,
+para que cada alteração feita pelo console seja observada no serviço real. Nenhuma senha,
+\emph{token} ou chave aparece na tela: os logins são feitos antes, sem projeção. O
+roteiro segue a ordem dos incrementos e dedica um bloco próprio ao gateway de APIs,
+serviço exclusivo do projeto.
+
+O painel é aberto no Windows (\cod{https:\allowbreak{}/\allowbreak{}/\allowbreak{}192.\allowbreak{}168.\allowbreak{}56.\allowbreak{}10/\allowbreak{}}) e o Ubuntu cliente fica numa segunda janela. Nenhuma senha, token ou chave aparece na tela: logins são digitados com a tela do projetor congelada ou já feitos antes.
+
+\section{Roteiro cronometrado}
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{1.6cm}>{\raggedright\arraybackslash}p{2.2cm}>{\raggedright\arraybackslash}p{3.8cm}>{\raggedright\arraybackslash}p{4.6cm}>{\raggedright\arraybackslash}p{2.4cm}@{}}
+\caption{Roteiro cronometrado}\label{tab:apr-1}\\
+\toprule
+\textbf{Tempo} & \textbf{Bloco} & \textbf{O que mostrar} & \textbf{O que dizer (essência)} & \textbf{Se der errado} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Tempo} & \textbf{Bloco} & \textbf{O que mostrar} & \textbf{O que dizer (essência)} & \textbf{Se der errado} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+0:00–1:00 & Problema e proposta & README (seção Problema) & Servidor administrado por SSH como root, sem validação nem histórico. O console centraliza tudo com perfil, validação, verificação depois de aplicar, versão restaurável e auditoria, e a aplicação não roda como root. & — \\
+1:00–2:00 & Arquitetura & diagrama do README & nginx com HTTPS $\rightarrow$ Flask como \cod{consolesvc} $\rightarrow$ executores de comando único no sudoers com \cod{argv} validado. Laboratório pelo agente do Windows, gateway com 2 réplicas e controlador. & — \\
+2:00–3:00 & Acesso e perfis & painel já logado como Admin; aba Usuários; aba Visão geral com selo de coleta & Perfis no backend, CSRF, expiração 30 min/8 h, 5 falhas em 10 min $\rightarrow$ 429 (provado no T-BASE-final L1). Dados desatualizados ficam marcados. & prints de \cod{T-\allowbreak{}SEG-\allowbreak{}02} e \cod{T-\allowbreak{}BASE-\allowbreak{}final} \\
+3:00–4:00 & Serviços da base & aba Serviços: estado e saúde dos 5; reiniciar o Apache; logs com filtro; versões de uma configuração & A tarefa só fica ''concluída'' quando estado e saúde confirmam. Valor fora da faixa $\rightarrow$ 422. SSH parado arma recuperação em 10 min. & \cod{T-\allowbreak{}SVC-\allowbreak{}01} 9/9 \\
+4:00–5:30 & \textbf{Incremento 1: DNS} & aba DNS: criar \cod{demo} A 192.168.100.61; no Ubuntu \cod{dig +short demo.\allowbreak{}empresa.\allowbreak{}test}; mostrar versões; remover & A zona passa por \cod{named-\allowbreak{}checkzone} antes de aplicar; inválida nunca substitui a válida (T-DNS-02). Cada mudança gera versão restaurável. & \cod{T-\allowbreak{}DNS-\allowbreak{}02}, \cod{T-\allowbreak{}BASE-\allowbreak{}final} D1–D3 \\
+5:30–6:30 & \textbf{Incremento 2: DHCP} & aba DHCP: concessões reais do Kea; reservas; tentar reservar o IP do Ubuntu para outro MAC $\rightarrow$ 409 & Reserva $\neq$ concessão: o cliente só muda ao renovar (T-DHCP-02 7/7: .20 $\rightarrow$ .21 $\rightarrow$ .20). & \cod{T-\allowbreak{}DHCP-\allowbreak{}02} \\
+6:30–8:00 & \textbf{Incremento 3: Laboratório} & aba Laboratórios: a instância \textbf{pré-criada} já \cod{disponivel}; abrir o desktop pelo Remmina no Ubuntu; tentar pedir outra $\rightarrow$ recusa por cota (409) ou capacidade (507) & Admissão reserva capacidade antes de criar a VM; só fica disponível com IP no Kea e RDP respondendo (88 s medidos); reinício do console no meio retoma sem VM duplicada (T-VDI-04). & plano B \\
+8:00–9:00 & \textbf{Incremento 4: Gateway} & aba Gateway: réplicas a/b, consumidores, contadores e log; resultados do experimento & Cota global somada entre réplicas; controlador parado $\rightarrow$ modo degradado sem 5xx e sem passar do limite; p95 $\le$ 2 ms até 200 req/s; 700 req/s sustentáveis. & \cod{T-\allowbreak{}GW-\allowbreak{}07}, \cod{T-\allowbreak{}GW-\allowbreak{}08}, \cod{T-\allowbreak{}GW-\allowbreak{}EXP} \\
+9:00–10:00 & Auditoria e engenharia & aba Auditoria (as ações feitas agora aparecem); GitHub: tag, \cod{docs/\allowbreak{}03-\allowbreak{}rastreabilidade.\allowbreak{}md}, \cod{evidencias/\allowbreak{}} & Cada requisito liga componente, teste, evidência e commit. 106 testes automatizados, T-DEP reproduz do zero (12/12), T-BASE-final 12/12. Limitações estão explícitas no README. & — \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+Reserva de tempo: cada bloco tem \textasciitilde{}10 s de folga. Se atrasar mais de 30 s até o Laboratório, pule o reinício do Apache e só mostre os estados.
+
+\section{Preparação}
+\textbf{Na véspera (15/12)}
+
+\begin{enumerate}
+\item Tirar snapshot das VMs Debian e Ubuntu (\cod{pre-\allowbreak{}apresentacao}).
+\item Rodar \cod{tests/\allowbreak{}T-\allowbreak{}BASE-\allowbreak{}final.\allowbreak{}py} e conferir 12/12. Faça isso pelo menos 10 min antes de qualquer demonstração de login pelo IP 192.168.100.10, porque o passo L1 bloqueia esse IP por 10 min.
+\item Gravar um vídeo de 10 min do roteiro inteiro (plano C).
+\item Conferir que o registro \cod{demo} não existe na zona e que a reserva do Ubuntu está em .20.
+\end{enumerate}
+\textbf{No dia, 30 min antes}
+
+\begin{enumerate}
+\item Ligar o host na tomada, fechar programas pesados (o laboratório depende da RAM livre).
+\item Subir Debian e Ubuntu, iniciar o agente do laboratório no Windows.
+\item Conferir na aba Serviços os 5 serviços ativos e saudáveis, e no Gateway as 2 réplicas.
+\item Criar a instância do laboratório (perfil \cod{pequeno}) e esperar \cod{disponivel}. Testar o Remmina uma vez.
+\item Logar como Admin no painel (sem projetar), abrir as abas na ordem do roteiro e o terminal do Ubuntu.
+\item Abrir no navegador, em abas separadas: README do GitHub, \cod{docs/\allowbreak{}03-\allowbreak{}rastreabilidade.\allowbreak{}md}, pasta \cod{evidencias/\allowbreak{}}.
+\end{enumerate}
+\section{Plano B}
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}p{7.8cm}@{}}
+\caption{Plano B}\label{tab:apr-2}\\
+\toprule
+\textbf{Falha} & \textbf{Sinal} & \textbf{Ação imediata ($\le$ 30 s)} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Falha} & \textbf{Sinal} & \textbf{Ação imediata ($\le$ 30 s)} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+Instância do laboratório não fica pronta & presa em \cod{iniciando} & mostrar o histórico de estados da instância e a evidência \cod{T-\allowbreak{}VDI-\allowbreak{}02}/\cod{T-\allowbreak{}VDI-\allowbreak{}04}; seguir o roteiro \\
+Remmina não abre o desktop & erro de conexão RDP & mostrar o estado \cod{disponivel} com IP e porta conferidos e o print do T-VDI-02 \\
+Ubuntu não resolve o nome & \cod{dig} vazio & \cod{dig @192.\allowbreak{}168.\allowbreak{}100.\allowbreak{}10 demo.\allowbreak{}empresa.\allowbreak{}test} direto no servidor; depois \cod{resolvectl flush-\allowbreak{}caches} \\
+Painel não abre & navegador sem resposta & no Debian: \cod{systemctl is-\allowbreak{}active console-\allowbreak{}n2 nginx}; \cod{sudo systemctl restart console-\allowbreak{}n2} (sobe em \textasciitilde{}3 s) \\
+Login recusado com 429 & ''muitas tentativas'' & é o limite funcionando: usar a sessão já aberta (o limite vale por usuário e por IP por 10 min); por isso o login é feito antes de começar \\
+Gateway sem resposta & réplicas em vermelho & mostrar o modo degradado e os resultados de \cod{T-\allowbreak{}GW-\allowbreak{}08} e do experimento \\
+VM ou host trava & sem resposta & voltar o snapshot \cod{pre-\allowbreak{}apresentacao}; enquanto isso, passar o vídeo gravado (plano C) \\
+Tudo indisponível & — & vídeo gravado + repositório no GitHub com docs e evidências \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+\section{Ensaio e versão avaliada}
+Os ensaios estão previstos para 14 e 15/12/2026, com cada bloco cronometrado duas vezes
+e ajustado à meta da \autoref{tab:apr-1}. Depois do ensaio aprovado, a versão avaliada
+é marcada no repositório com a \emph{tag} anotada \cod{entrega-\allowbreak{}final-\allowbreak{}n2}, publicada no
+GitHub, e o \emph{hash} correspondente é registrado no README.

@@ -1,0 +1,348 @@
+\chapter{Serviço exclusivo: gateway de APIs}\label{cap:gateway}
+
+O quarto incremento pede um serviço de rede exclusivo na turma, com utilidade
+empresarial, hipótese de desempenho, carga controlada, métricas, comparação e limites
+observados~\cite{enunciado-n2}. O serviço escolhido foi o \textbf{gateway de APIs}, item~12
+da lista do enunciado: ``autenticação e cotas globais entre réplicas; demonstrar limite
+compartilhado e comportamento na falha do controlador''. Este capítulo registra a
+escolha, a arquitetura, a integração ao console, o experimento de carga e os resultados.
+
+\section{Registro do serviço}
+\begin{table}[htb]
+\caption{Registro do serviço exclusivo}\label{tab:gw-registro}
+\centering\small
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+Campo & Valor \\
+\midrule
+Responsável & Pedro Saulo Gonçalves Bezerra \\
+Categoria & 12 -- Gateway de APIs \\
+Software & nginx 1.26 com njs 0.8.9 (duas réplicas); controlador e API de serviços em Python, só biblioteca padrão \\
+Problema & APIs internas expostas a vários sistemas sem controle central de chaves, revogação e limites; com mais de uma réplica, um limite local deixa passar o dobro \\
+Operações no console & criar e revogar consumidores (chaves), alterar planos, escolher a política de falha do controlador, aplicar e restaurar versões, consultar estado, métricas e log \\
+Recursos & VM Debian existente (2 vCPU, 2,5~GB): 5 unidades systemd e 2 usuários técnicos (\cod{gwapi}, \cod{gwctl}) \\
+Testes & T-GW-01 a T-GW-08 e experimento T-GW-EXP (hipóteses H1 a H4) \\
+Validação & proposta aceita pelo Prof. Matias antes da implementação (06/12/2026) \\
+\bottomrule
+\end{tabularx}
+\legend{Fonte: elaborado pelo autor.}
+\end{table}
+
+\section{Justificativa e utilidade empresarial}
+Empresas expõem APIs internas, como inventário e estado de serviços, a vários sistemas.
+Um gateway centraliza as chaves de acesso, a revogação e os limites por cliente. Quando
+há mais de uma réplica, o limite precisa ser global: se cada réplica contar sozinha, um
+cliente que distribui as requisições recebe o limite inteiro em cada uma. Também é
+preciso decidir o que acontece quando o ponto central de contagem falha: abrir com
+limite reduzido ou fechar. O experimento mede exatamente esses pontos. No laboratório,
+o gateway publica a API de serviços da rede (estado dos serviços, inventário de DNS e de
+DHCP) e a mesma réplica \cod{gw-\allowbreak{}a} passou a servir o painel do console por HTTPS.
+
+Outras opções foram consideradas e descartadas (ADR-06). chrony e rsyslog central seriam
+úteis, mas ofereciam pouco a medir além da disponibilidade; o Squid depende de acesso à
+Internet, que a rede \cod{lab} não tem.
+
+\section{Escolha de tecnologia}
+
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}p{4.6cm}>{\raggedright\arraybackslash}p{7.6cm}@{}}
+\caption{Escolha de tecnologia do gateway}\label{tab:gw-tecnologia}\\
+\toprule
+\textbf{Peça} & \textbf{Escolha} & \textbf{Por quê} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Peça} & \textbf{Escolha} & \textbf{Por quê} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+Réplicas & \textbf{nginx} (pacote Debian 13) + \textbf{njs} (\cod{libnginx-\allowbreak{}mod-\allowbreak{}http-\allowbreak{}js}, também no Debian 13) & \textasciitilde{}10–20 MB por réplica; \cod{auth\_\allowbreak{}request}, \cod{limit\_\allowbreak{}req}, \cod{upstream} com failover, log JSON com tempos, \cod{nginx -\allowbreak{}t} e reload sem derrubar conexões \\
+Controlador & \textbf{Python, só biblioteca padrão} (\textasciitilde{}25 MB) & Os contadores globais precisam de um lugar só. O \cod{limit\_\allowbreak{}req} do nginx conta só dentro do próprio processo, então duas réplicas com \cod{limit\_\allowbreak{}req} deixariam passar o dobro. Isso é exatamente o problema que o item 12 pede para demonstrar \\
+API de serviços & Python, só biblioteca padrão, 2 instâncias & Somente leitura, sem dependências, dá o tempo de serviço controlado do experimento \\
+Descartados & Kong/APISIX (precisam de PostgreSQL/etcd, centenas de MB), Redis + OpenResty (o módulo Lua não está no Debian 13), gateway todo em Python (seria o gargalo do experimento) &  \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+
+\section{Arquitetura}
+O gateway foi organizado em quatro planos (\autoref{fig:gateway}). No \textbf{plano de
+dados}, duas réplicas independentes do nginx, \cod{gw-\allowbreak{}a} na porta 8443 e \cod{gw-\allowbreak{}b} na
+8444, terminam o TLS nas redes 192.168.100.10 e 192.168.56.10 e encaminham para a API
+de serviços, que executa em duas instâncias escondidas em 127.0.0.1 (9101 e 9102). No
+\textbf{plano de controle}, um controlador (\cod{console-\allowbreak{}gw-\allowbreak{}ctl}, 127.0.0.1:9200) é
+consultado pelas duas réplicas a cada requisição, confere a chave de API e aplica a cota
+global do cliente, somando as duas réplicas. No \textbf{modo degradado}, cada réplica
+já tem carregada uma cópia local dos \textit{hashes} das chaves e um limite local de metade
+da taxa, que entra sozinho quando o controlador não responde. No \textbf{plano de gestão},
+o console gera a configuração a partir do banco e a aplica por um executor root restrito.
+
+\begin{figure}[htb]
+\caption{Arquitetura do gateway de APIs}\label{fig:gateway}
+\centering\includegraphics[width=\textwidth]{figuras/gateway.pdf}
+\legend{Fonte: elaborado pelo autor.}
+\end{figure}
+
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{4.4cm}>{\raggedright\arraybackslash}p{1.4cm}>{\raggedright\arraybackslash}p{8.8cm}@{}}
+\caption{Rotas públicas das réplicas}\label{tab:gw-rotas}\\
+\toprule
+\textbf{Rota} & \textbf{Chave} & \textbf{Destino} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Rota} & \textbf{Chave} & \textbf{Destino} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+\cod{GET /\allowbreak{}gw/\allowbreak{}health} & não & a réplica (vivo + versão da configuração) \\
+\cod{GET /\allowbreak{}gw/\allowbreak{}ca.\allowbreak{}crt} & não & certificado público da CA da empresa.test \\
+\cod{GET /\allowbreak{}v1/\allowbreak{}eco?atraso\_\allowbreak{}ms=\allowbreak{}N} & sim & resposta com atraso controlado (0–200 ms): alvo do experimento \\
+\cod{GET /\allowbreak{}v1/\allowbreak{}servicos} & sim & estado de named, kea, postfix, dovecot, vsftpd, ssh, apache2, console-n2 \\
+\cod{GET /\allowbreak{}v1/\allowbreak{}inventario/\allowbreak{}dns}, \cod{/\allowbreak{}dhcp} & sim & instantâneo JSON que o console grava a cada mudança \\
+outras & — & 404 JSON; método diferente de GET $\rightarrow$ 405 JSON \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+
+\section{Autenticação e cota global}
+A chave de API tem o formato \cod{gw\_\allowbreak{}<prefixo de 8>\_\allowbreak{}<32 aleatórios>} e aparece uma única
+vez, na criação. O banco guarda apenas o prefixo e o SHA-256. A cada requisição, a réplica
+faz um \cod{auth\_\allowbreak{}request} ao controlador, com \textit{keep-alive} e tempo máximo de 150~ms.
+O controlador calcula o \textit{hash}, identifica o cliente, retira uma ficha do balde global
+(\textit{token bucket} com a taxa e a rajada do plano) e soma um ao volume diário. Ele responde
+204 quando aceita, 401 para chave inválida e 403 com o motivo (\cod{taxa} ou
+\cod{cota\_\allowbreak{}diaria}), que a réplica converte em 429 com \cod{Retry-\allowbreak{}After}. O volume diário
+é gravado em disco a cada 5~s e sobrevive a um reinício do controlador. Requisições sem
+chave ficam limitadas a 20~req/s por IP em cada réplica, para proteger o controlador.
+
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{2.2cm}>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}p{1.4cm}>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}p{6.2cm}@{}}
+\caption{Planos de consumo}\label{tab:gw-planos}\\
+\toprule
+\textbf{Plano} & \textbf{Taxa global} & \textbf{Rajada} & \textbf{Volume/dia} & \textbf{Uso} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Plano} & \textbf{Taxa global} & \textbf{Rajada} & \textbf{Volume/dia} & \textbf{Uso} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+\cod{padrao} & 10 req/s & 20 & 50 000 & clientes comuns \\
+\cod{alto} & 100 req/s & 50 & 1 000 000 & integrações \\
+\cod{demo} & 10 req/s & 10 & 100 & demonstrar a cota diária na apresentação \\
+\cod{experimento} & 1000 req/s & 200 & sem limite & só para o teste de capacidade, desativado fora dele \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+
+\section{Comportamento na falha do controlador}
+O controlador é uma dependência crítica, e o comportamento na sua falha foi tratado como
+decisão de projeto (ADR-GW-03). A política padrão, \cod{local\_\allowbreak{}dividido}, mantém o serviço
+sem nunca ultrapassar o limite global; a política \cod{fechado} privilegia a segurança e
+responde 503; a política \cod{local\_\allowbreak{}cheio} existe apenas para o experimento, para
+demonstrar o problema que a cota global resolve.
+
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}p{8cm}@{}}
+\caption{Comportamento na falha do controlador}\label{tab:gw-falha}\\
+\toprule
+\textbf{Situação} & \textbf{Como a réplica percebe} & \textbf{O que acontece (política padrão \cod{local\_\allowbreak{}dividido})} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Situação} & \textbf{Como a réplica percebe} & \textbf{O que acontece (política padrão \cod{local\_\allowbreak{}dividido})} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+Controlador parado (\cod{systemctl stop}) & conexão recusada, na hora & modo degradado: chave conferida pelo mapa local; limite local = \textbf{taxa global ÷ 2} por réplica (padrao: 5 req/s em cada), então a soma continua $\le$ 10 req/s; o volume diário não é contado (risco aceito, limitado pela taxa); log marca \cod{"modo":\allowbreak{}"degradado"} \\
+Controlador travado (\cod{kill -\allowbreak{}STOP}) & tempo de espera de 150 ms & igual ao anterior, mas cada requisição espera até 150 ms antes de cair no degradado (medido em H4). Ao destravar, o controlador ainda processa as consultas que ficaram na fila, então o contador pode subir um pouco mais que o real (efeito pequeno, aceito) \\
+Controlador volta & a próxima consulta responde & volta ao modo normal na mesma hora; o balde recomeça cheio e o volume diário continua do disco \\
+Política \cod{fechado} (Admin escolhe) & igual & 503 \cod{controlador\_\allowbreak{}indisponivel} para tudo em \cod{/\allowbreak{}v1}, ou seja, segurança acima de disponibilidade \\
+Política \cod{local\_\allowbreak{}cheio} (só no experimento) & igual & cada réplica aplica o limite \textbf{inteiro}, o que mostra o problema: o cliente consegue 2$\times$ o limite \\
+Réplica parada & o cliente não conecta & a outra réplica continua; a cota global não muda (o controlador é único) \\
+Revogar chave com o controlador fora & — & também vale, porque o executor atualiza o mapa local das réplicas \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+
+\section{Integração com o console}
+O módulo do gateway segue o mesmo molde dos demais (\autoref{sec:fluxo-padrao}). Os
+modelos \cod{gw\_\allowbreak{}plan}, \cod{gw\_\allowbreak{}consumer}, \cod{gw\_\allowbreak{}setting}, \cod{gw\_\allowbreak{}version} e
+\cod{gw\_\allowbreak{}task} guardam planos, consumidores, política de falha, versões imutáveis e tarefas.
+O executor \cod{console-\allowbreak{}gw-\allowbreak{}apply} aceita somente os arquivos de uma lista
+(\cod{a/\allowbreak{}nginx.\allowbreak{}conf}, \cod{b/\allowbreak{}nginx.\allowbreak{}conf}, \cod{gw.\allowbreak{}js} e \cod{consumidores.\allowbreak{}json}); recusa
+\cod{include}, \cod{listen} e \cod{proxy\_\allowbreak{}pass} fora da lista permitida; executa
+\cod{nginx -\allowbreak{}t} nas duas réplicas; faz cópia e troca atômica; recarrega o controlador; faz o
+\textit{reload} escalonado (primeiro a réplica \cod{a}, conferindo \cod{/\allowbreak{}gw/\allowbreak{}health} com a
+versão nova, depois a \cod{b}); e reverte tudo se algo falhar. O leitor
+\cod{console-\allowbreak{}gw-\allowbreak{}read} agrega as métricas dos logs das duas réplicas e entrega o log com
+filtro e paginação.
+
+A aba Gateway mostra cartões das réplicas e do controlador (ativo, versão, modo normal
+ou degradado), o uso global por cliente, métricas dos últimos cinco minutos atualizadas a
+cada 5~s com aviso de dados desatualizados, os consumidores, os planos, a política de
+falha, o log e as versões. O Leitor apenas consulta; o Operador cria e revoga as próprias
+chaves; somente o Admin altera planos e política, aplica e restaura versões.
+
+\section{Hipóteses de desempenho}
+As hipóteses foram definidas e aprovadas antes do experimento, com o Debian (2 vCPU)
+executando gateway, controlador e API, o gerador no Ubuntu, TLS com \textit{keep-alive}, o
+alvo \cod{GET /\allowbreak{}v1/\allowbreak{}eco?atraso\_\allowbreak{}ms=\allowbreak{}10} e as instâncias do laboratório desligadas.
+\begin{description}
+  \item[H1 (custo)] até 200~req/s no total, o tempo acrescentado pelo gateway
+        (\cod{\$request\_\allowbreak{}time} $-$ \cod{\$upstream\_\allowbreak{}response\_\allowbreak{}time}, incluindo a consulta ao
+        controlador) tem p95 $\le$ 5~ms.
+  \item[H2 (limite compartilhado)] um cliente do plano \cod{padrao} enviando 10~req/s a
+        \emph{cada} réplica (o dobro do limite) tem 10~req/s $\pm$~5\% aceitas no total; com a
+        política \cod{local\_\allowbreak{}cheio}, o mesmo teste deixa passar cerca de 20~req/s.
+  \item[H3 (capacidade)] a taxa máxima sustentável (p95 $\le$ 100~ms, erro $<$ 1\% e vazão
+        obtida $\ge$ 90\% da pedida) é de pelo menos 300~req/s somando as réplicas, com o
+        gargalo identificado.
+  \item[H4 (falha do controlador)] a 50~req/s: (a) parado, nenhuma resposta 5xx e troca
+        para o modo degradado em menos de 1~s; (b) travado, p95 $\le$ 250~ms e nenhuma 5xx;
+        (c) religado, volta ao modo normal em até 2~s.
+\end{description}
+
+\section{Experimento de carga controlada}
+A carga foi gerada por uma ferramenta própria, \cod{gw\_\allowbreak{}carga.\allowbreak{}py}, escrita apenas com a
+biblioteca padrão para rodar no Ubuntu sem Internet. Ela usa taxa constante (modelo
+aberto), pode dividir a carga entre as réplicas, grava cada requisição em CSV e calcula
+p50, p95, p99, vazão obtida e taxa de erros; os resultados foram conferidos com o
+\cod{ab}. No Debian, \cod{gw\_\allowbreak{}experimento.\allowbreak{}py} coletou a CPU por processo em
+\cod{/\allowbreak{}proc}, o estado do controlador e os logs JSON das réplicas. Cada perfil foi
+executado três vezes e o relatório usa a mediana. O gerador aborta sozinho se o erro
+passar de 5\% por 10~s, se o p95 passar de 1~s, se a vazão obtida ficar abaixo de 90\% da
+pedida ou se o Debian ficar com menos de 300~MB livres ou CPU acima de 95\% por 15~s.
+
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}p{6cm}>{\raggedright\arraybackslash}p{2cm}>{\raggedright\arraybackslash}p{3.2cm}@{}}
+\caption{Perfis de carga}\label{tab:gw-perfis}\\
+\toprule
+\textbf{Perfil} & \textbf{Carga} & \textbf{Duração} & \textbf{Prova} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Perfil} & \textbf{Carga} & \textbf{Duração} & \textbf{Prova} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+P0 base & 50 req/s direto na API (\cod{127.\allowbreak{}0.\allowbreak{}0.\allowbreak{}1:\allowbreak{}9101}, no Debian) & 60 s & referência sem gateway \\
+P1 degraus & 50 $\rightarrow$ 100 $\rightarrow$ 200 req/s, dividido entre a e b, plano \cod{experimento} & 60 s cada & H1 \\
+P2 limite compartilhado & 1 cliente \cod{padrao}: 10 req/s em a + 10 req/s em b; repetir com \cod{local\_\allowbreak{}cheio} & 60 s cada & H2 \\
+P3 rampa & 100, 200, 300, 400\ldots{} req/s & 60 s cada, até parar & H3 \\
+P4 falha do controlador & 50 req/s; \cod{stop} aos 20 s, \cod{start} aos 50 s; depois o mesmo com \cod{kill -\allowbreak{}STOP}/\cod{-\allowbreak{}CONT} & 80 s cada & H4 \\
+P5 falha de instância/réplica & 100 req/s; para \cod{console-\allowbreak{}gw-\allowbreak{}api@9102}, depois \cod{console-\allowbreak{}gw@b} & 90 s & T-GW-06 \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+
+Durante os primeiros testes, metade das respostas levava cerca de 50~ms em vez de
+11~ms. A causa foi o algoritmo de Nagle: a API, baseada em \cod{http.\allowbreak{}server}, enviava
+cabeçalho e corpo em duas escritas, e a segunda esperava o ACK atrasado do nginx na
+conexão \textit{keep-alive}. A correção (\cod{disable\_\allowbreak{}nagle\_\allowbreak{}algorithm =\allowbreak{} True} na API e no
+controlador) levou o p95 a cerca de 11,5~ms entre 100 e 600~req/s. O achado mostra o valor
+de medir antes de concluir.
+
+\section{Resultados}
+\subsection{H1: custo do gateway}
+\begin{table}[htb]
+\caption{H1 -- custo do gateway (perfil P1, mediana de 3 repetições)}\label{tab:gw-h1}
+\centering\scriptsize
+\begin{tabular}{@{}rrrrrr@{}}
+\toprule
+Pedida (req/s) & Obtida & Cliente p50/p95/p99 (ms) & Custo p50/p95 (ms) & Erro (\%) & CPU nginx/ctl/API (\%) \\
+\midrule
+50 & 50,0 & 13,51 / 18,10 / 33,93 & 0,0 / 2,0 & 0,0 & 2,3 / 1,3 / 1,5 \\
+100 & 100,0 & 13,26 / 16,73 / 28,97 & 0,0 / 2,0 & 0,0 & 4,2 / 2,5 / 2,8 \\
+200 & 200,0 & 12,84 / 17,07 / 35,98 & 0,0 / 1,0 & 0,0 & 7,4 / 4,2 / 5,0 \\
+\bottomrule
+\end{tabular}
+\legend{Fonte: evidência \cod{T-\allowbreak{}GW-\allowbreak{}EXP-\allowbreak{}20261206-\allowbreak{}1747.\allowbreak{}md}.}
+\end{table}
+O custo acrescentado pelo gateway ficou em p95 de no máximo 2~ms, abaixo da meta de
+5~ms: \textbf{H1 atendida}. Como referência, a API acessada diretamente, sem gateway,
+teve p95 de 42,8~ms a 50~req/s, o que evidencia o ruído do ambiente virtualizado.
+
+\subsection{H2: limite compartilhado}
+Com o controlador, o cliente teve exatamente 10,0~req/s aceitas nas três repetições,
+divididas quase igualmente entre as réplicas (por exemplo, 4,76 e 5,24). Sem a cota
+global (controlador parado e política \cod{local\_\allowbreak{}cheio}), o mesmo cliente obteve
+20,0~req/s, o dobro do limite. O excedente recebeu 429 e não houve nenhuma resposta 5xx:
+\textbf{H2 atendida}. Esse é o resultado central do serviço, porque demonstra que o limite é
+de fato global entre as réplicas.
+
+\subsection{H3: capacidade}
+\begin{table}[htb]
+\caption{H3 -- rampa de capacidade (perfil P3)}\label{tab:gw-h3}
+\centering\scriptsize
+\begin{tabular}{@{}rcrrcrr@{}}
+\toprule
+Pedida & Repetições que sustentaram & p95 cliente (ms) & Erro (\%) & Sustentável & CPU total (\%) & nginx a+b (\%) \\
+\midrule
+100 & 3 de 3 & 22,21 & 0,0 & sim & 13,3 & 4,9 \\
+200 & 3 de 3 & 17,66 & 0,0 & sim & 17,8 & 7,3 \\
+300 & 3 de 3 & 17,79 & 0,0 & sim & 23,4 & 10,4 \\
+400 & 3 de 3 & 17,59 & 0,0 & sim & 27,9 & 13,9 \\
+500 & 3 de 3 & 17,00 & 0,0 & sim & 33,3 & 17,1 \\
+600 & 3 de 3 & 16,49 & 0,0 & sim & 39,5 & 20,1 \\
+700 & 2 de 3 & 23,64 & 0,0 & sim & 47,4 & 24,5 \\
+800 & 1 de 3 & 157,09 & 0,0 & não & 55,5 & 31,1 \\
+\bottomrule
+\end{tabular}
+\legend{Fonte: evidência \cod{T-\allowbreak{}GW-\allowbreak{}EXP-\allowbreak{}20261206-\allowbreak{}1747.\allowbreak{}md}.}
+\end{table}
+A taxa máxima sustentável foi de \textbf{700~req/s}, mais que o dobro da meta de 300:
+\textbf{H3 atendida}. A 800~req/s, a CPU total do Debian estava em 55,5\% e o componente
+mais carregado era o nginx (31\% de um núcleo). O controlador e a API são processos Python
+limitados pelo GIL; perto de 100\% de um núcleo eles estariam saturados, mesmo com a CPU
+total abaixo de 100\%. A variação entre rodadas na mesma taxa (por exemplo, p95 de 16,73
+e 22,21~ms a 100~req/s) vem da VM, que divide o processador do Windows, e não do gateway;
+por isso o veredito usa a maioria das repetições.
+
+\subsection{H4: falha do controlador}
+\begin{table}[htb]
+\caption{H4 -- falha do controlador (perfil P4)}\label{tab:gw-h4}
+\centering\scriptsize
+\begin{tabularx}{\textwidth}{@{}Xllll@{}}
+\toprule
+Critério & Por repetição & Mediana & Meta & Resultado \\
+\midrule
+(a) parado: troca para degradado (s) & 0,04; 0,04; 0,04 & 0,04 & $<$ 1 s & ok \\
+(a) parado: aceitas/s durante a falha & 9,96; 9,99; 9,99 & 9,99 & $\le$ 10,69 & ok \\
+(a)+(b) respostas 5xx & 0 em 6 rodadas & 0 & 0 & ok \\
+(b) travado: p95 na falha (ms) & 333,7; 177,7; 244,7 & 244,7 & $\le$ 250 ms & ok \\
+(c) volta ao normal (s) & 0,053; 0,048; 0,051; 0; 0; 0 & 0,05 & $\le$ 2 s & ok \\
+\bottomrule
+\end{tabularx}
+\legend{Fonte: evidência \cod{T-\allowbreak{}GW-\allowbreak{}EXP-\allowbreak{}20261206-\allowbreak{}1747.\allowbreak{}md}.}
+\end{table}
+O modo degradado entrou em 40~ms, manteve a taxa aceita dentro do limite global, não
+gerou nenhuma resposta 5xx e saiu em cerca de 50~ms quando o controlador voltou:
+\textbf{H4 atendida}. Uma das três repetições com o controlador travado teve p95 de
+333,7~ms, acima da meta; a mediana ficou em 244,7~ms, dentro dela. Esse resultado mostra
+que a espera de 150~ms do \cod{auth\_\allowbreak{}request} domina a latência quando o controlador
+trava sem cair, e que o limite de 250~ms foi atendido com pouca folga.
+
+\section{Testes funcionais}
+
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{9.6cm}>{\raggedright\arraybackslash}p{1.4cm}@{}}
+\caption{Testes do gateway}\label{tab:gw-testes}\\
+\toprule
+\textbf{Teste} & \textbf{Prova} & \textbf{Commit} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Teste} & \textbf{Prova} & \textbf{Commit} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+T-GW-01 roteamento e réplicas & TLS válido pela CA nas 2 réplicas, rotas, 404/405 JSON, balanceamento 9101/9102, \cod{X-\allowbreak{}Request-\allowbreak{}Id}, \cod{X-\allowbreak{}Api-\allowbreak{}Key} removida, log JSON, API inacessível pela rede, falha de instância e de réplica & 1 \\
+T-GW-02 autenticação & sem chave/chave falsa 401, válida 200, revogada $\rightarrow$ 401 em < 5 s, chave fora de log/config/auditoria & 2 \\
+T-GW-03 cota diária & plano \cod{demo}: a 101ª requisição (somando a e b) recebe 429 \cod{cota\_\allowbreak{}diaria}; continua valendo depois de reiniciar o controlador & 2 \\
+T-GW-07 limite compartilhado & 2$\times$ o limite dividido entre a e b: total aceito ≈ limite; com \cod{local\_\allowbreak{}cheio} ≈ 2$\times$ & 2 \\
+T-GW-08 falha do controlador & parado e travado: sem 5xx, modo degradado com taxa/2 por réplica, chave inválida continua 401; \cod{fechado} $\rightarrow$ 503; volta ao normal & 2 \\
+T-GW-04 aplicação segura & versão nova pelo console, config inválida recusada sem derrubar, restauração, reload escalonado sem erro sob carga & 3 \\
+T-GW-05 papéis e auditoria & Leitor/Operador recebem 403 onde devem, Operador não vê clientes alheios, eventos na auditoria & 3 \\
+T-GW-06 resiliência sob carga & P5 com CSV: instância 9102 fora sem 5xx, volta em segundos; réplica b fora sem afetar a a; b volta e o fim fica limpo & 4 \\
+T-GW-EXP-H1..H4 & experimento da seção 7 (\cod{gw\_\allowbreak{}carga.\allowbreak{}py} no Ubuntu, \cod{gw\_\allowbreak{}experimento.\allowbreak{}py} no Debian), relatório com mediana de 3 repetições & 4 \\
+T-SEG-HTTPS & painel em HTTPS nos 2 IPs (TLS 1.2+), cabeçalhos de segurança, cookie Secure/HttpOnly/SameSite, porta 5000 fechada para a rede, \cod{X-\allowbreak{}Forwarded-\allowbreak{}For} forjado não chega à auditoria & 4 \\
+pytest & gerador de config (com o painel), balde/cota do controlador, parser de métricas, papéis, painel HTTPS, análise do experimento & 1 a 4 \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+
+Os resultados obtidos foram: T-GW-01 20/20, T-GW-02 10/10, T-GW-03 5/5, T-GW-04 9/9,
+T-GW-05 9/9, T-GW-06 4/4, T-GW-07 4/4 e T-GW-08 11/11. Os testes T-GW-04 e T-GW-08
+correspondem, respectivamente, aos testes T-EXT-01 (operação pelo console com efeito no
+cliente) e T-EXT-02 (falha e recuperação) do enunciado.
+
+\section{Limites observados}
+As VMs dividem o processador do Windows, o que obrigou a três repetições e ao uso da
+mediana. Os perfis P0, P2 e P4 têm o gerador no próprio Debian, o que limita essas
+medições a taxas baixas. O custo medido no servidor tem resolução de 1~ms, a do log do
+nginx. No modo degradado, a cota diária não é contada, risco aceito porque a taxa
+continua limitada à metade por réplica. O controlador é único: ele garante a cota global,
+mas é também um ponto de falha, cuja ausência o desenho absorve com o modo degradado.

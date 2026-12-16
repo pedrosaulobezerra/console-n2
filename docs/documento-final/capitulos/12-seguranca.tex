@@ -1,0 +1,141 @@
+\chapter{Segurança, permissões e auditoria}\label{cap:seguranca}
+
+A segurança do console foi construída em camadas: autorização por perfil a cada
+requisição, sessão protegida, segredos fora do código, privilégio mínimo na execução,
+entradas validadas por lista permitida e auditoria persistente. Este capítulo descreve
+cada camada e as provas que a sustentam.
+
+\section{Matriz de permissões}
+A matriz é aplicada no backend a cada requisição; a interface apenas esconde os botões
+que o perfil não pode usar. Uma recusa responde 403 e é registrada na auditoria. No
+laboratório, um recurso de outro dono responde 404, para não revelar que ele existe.
+
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{8.6cm}>{\raggedright\arraybackslash}p{2cm}>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}p{1.6cm}@{}}
+\caption{Matriz de permissões}\label{tab:permissoes}\\
+\toprule
+\textbf{Recurso / operação} & \textbf{Admin} & \textbf{Operador} & \textbf{Leitor} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Recurso / operação} & \textbf{Admin} & \textbf{Operador} & \textbf{Leitor} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+Visão geral, métricas, estado dos serviços & \checkmark & \checkmark & \checkmark \\
+Serviços: logs, configuração atual, versões, tarefas & \checkmark & \checkmark & \checkmark \\
+Serviços: iniciar, reiniciar & \checkmark & \checkmark (servidor do escopo) & — \\
+Serviços: parar & \checkmark & \checkmark (exceto SSH) & — \\
+Serviços: alterar e restaurar configuração & \checkmark & — & — \\
+SSH: teste por chave (operações fixas) & \checkmark & \checkmark & — \\
+FTP: listar, baixar, verificar hash & \checkmark & \checkmark & \checkmark \\
+FTP: upload & \checkmark & \checkmark & — \\
+E-mail: enviar, ler caixas & \checkmark (3 caixas) & \checkmark (3 caixas) & — (403) \\
+DNS/DHCP: consultar registros, reservas, concessões, versões, logs & \checkmark & \checkmark & \checkmark \\
+DNS/DHCP: criar, alterar, remover registro/reserva; ver tarefas & \checkmark & \checkmark & — \\
+DNS/DHCP: restaurar versão & \checkmark & — & — \\
+Laboratório: catálogo, capacidade & \checkmark & \checkmark & \checkmark \\
+Laboratório: pedir, ligar, desligar, excluir, ver conexão & \checkmark (todas; senha só das próprias) & próprio & — \\
+Laboratório: cotas, capacidade, reconciliar, remover órfãs & \checkmark & — & — \\
+Gateway: estado, métricas, rotas, planos, versões, logs, tarefas & \checkmark & \checkmark & \checkmark \\
+Gateway: consumidores (criar, revogar, listar), inventário & \checkmark & \checkmark & — \\
+Gateway: planos, política de falha, aplicar, restaurar & \checkmark & — & — \\
+Auditoria & \checkmark (todos) & próprio & — \\
+Usuários (criar, perfil, ativar, senha) & \checkmark & — & — \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+
+\section{Autenticação e sessão}
+As senhas dos usuários são armazenadas com \textit{hash} PBKDF2-SHA256 com sal
+(Werkzeug). O login responde com a mensagem genérica ``Credenciais inválidas'', sem
+revelar se o usuário existe, e cinco falhas por usuário ou por IP em dez minutos
+bloqueiam novas tentativas com HTTP 429. O painel é servido apenas por HTTPS, pelo
+nginx, com TLS~1.2 ou superior, certificado emitido por uma autoridade certificadora
+própria do projeto e os cabeçalhos \cod{X-\allowbreak{}Frame-\allowbreak{}Options}, \cod{X-\allowbreak{}Content-\allowbreak{}Type-\allowbreak{}Options},
+\cod{Referrer-\allowbreak{}Policy} e HSTS. A porta HTTP do painel não existe e o Flask escuta apenas
+em 127.0.0.1.
+
+O \textit{cookie} de sessão tem os atributos \cod{HttpOnly}, \cod{Secure} e
+\cod{SameSite=\allowbreak{}Lax}. A sessão expira após 30 minutos sem interação ou 8 horas desde o
+login; as consultas periódicas do painel enviam o cabeçalho \cod{X-\allowbreak{}Ociosidade:\allowbreak{} 1} e não
+renovam a sessão. O \textit{logout} é feito por \cod{POST} com \textit{token} CSRF e revoga
+a sessão no servidor, de modo que um \textit{cookie} antigo reaproveitado recebe 401. Com a
+sessão vencida, as APIs respondem 401 e o painel volta ao login sem executar a ação
+pedida. Esses comportamentos foram comprovados pelo T-SEG-HTTPS (5/5) e pelo T-SEG-02
+(9/9).
+
+\section{Proteção contra CSRF}
+Toda escrita autenticada, e o próprio \cod{POST /\allowbreak{}login}, exige um \textit{token} CSRF: o
+campo \cod{csrf\_\allowbreak{}token} no formulário de login ou o cabeçalho \cod{X-\allowbreak{}CSRF-\allowbreak{}Token} nas
+APIs. Além do \textit{token}, os cabeçalhos \cod{Origin} ou \cod{Referer} precisam
+indicar o próprio painel. Uma falha responde 403 com o motivo (\cod{csrf\_\allowbreak{}invalido} ou
+\cod{origem\_\allowbreak{}invalida}) e é auditada sem registrar o \textit{token}.
+
+\section{Segredos}
+
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{4.4cm}>{\raggedright\arraybackslash}p{4.4cm}>{\raggedright\arraybackslash}p{3cm}>{\raggedright\arraybackslash}p{2.8cm}@{}}
+\caption{Armazenamento de segredos}\label{tab:segredos}\\
+\toprule
+\textbf{Segredo} & \textbf{Onde fica} & \textbf{Quem lê} & \textbf{Nunca vai para} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Segredo} & \textbf{Onde fica} & \textbf{Quem lê} & \textbf{Nunca vai para} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+\cod{SECRET\_\allowbreak{}KEY} do Flask (assina a sessão, deriva a chave Fernet das senhas do lab) & \cod{/\allowbreak{}etc/\allowbreak{}console-\allowbreak{}n2.\allowbreak{}env} (root 600), carregado pelo systemd & processo \cod{console-\allowbreak{}n2} & Git, log, frontend \\
+Senhas iniciais dos usuários (\cod{SEED\_\allowbreak{}*\_\allowbreak{}PASS}), FTP, caixas de e-mail (\cod{MAIL\_\allowbreak{}PASS\_\allowbreak{}*}) & idem & idem & idem \\
+Token do agente (\cod{LAB\_\allowbreak{}AGENT\_\allowbreak{}TOKEN}) & idem no Debian; \cod{C:\allowbreak{}\textbackslash{}lab-\allowbreak{}agent\textbackslash{}data\textbackslash{}token.\allowbreak{}txt} no Windows & console e agente & Git, log, evidência \\
+Senhas dos usuários do console & \cod{user.\allowbreak{}password\_\allowbreak{}hash} (Werkzeug, PBKDF2-SHA256 com salt) & — & — \\
+Senha de cada instância do laboratório & \cod{lab\_\allowbreak{}instance.\allowbreak{}senha\_\allowbreak{}cifrada} (Fernet) & só o dono, em \cod{/\allowbreak{}connection}, com estado \cod{disponivel} & listagens, logs, Admin de outra pessoa \\
+Chaves de API do gateway & só o hash SHA-256 (\cod{gw\_\allowbreak{}consumer.\allowbreak{}hash}, \cod{consumidores.\allowbreak{}json}); a chave aparece uma vez & controlador & banco, log, evidência \\
+Chave SSH do console & \cod{/\allowbreak{}var/\allowbreak{}lib/\allowbreak{}console-\allowbreak{}n2/\allowbreak{}keys/\allowbreak{}console-\allowbreak{}ssh/\allowbreak{}id\_\allowbreak{}console} (consolesvc 600) & console & Git (\cod{ssh\_\allowbreak{}keys/\allowbreak{}} no \cod{.\allowbreak{}gitignore}) \\
+Chave privada TLS & \cod{/\allowbreak{}etc/\allowbreak{}console-\allowbreak{}gw/\allowbreak{}tls/\allowbreak{}} (root 750) & nginx & Git \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+
+Antes de cada publicação no GitHub, uma varredura procura no histórico arquivos e
+padrões de segredos (\autoref{cap:implantacao}). O \cod{.\allowbreak{}env.\allowbreak{}example} traz apenas os
+nomes, com valores fictícios.
+
+\section{Privilégio mínimo}
+O console executa como \cod{consolesvc}, conta de sistema sem \textit{shell}. Tudo o que
+exige root passa por executores de comando único em \cod{/\allowbreak{}usr/\allowbreak{}local/\allowbreak{}sbin}, autorizados
+um a um no \cod{sudoers}, que revalidam cada argumento recebido. O gateway usa contas
+próprias (\cod{gwctl} e \cod{gwapi}), e as réplicas nginx executam como
+\cod{www-\allowbreak{}data}. O agente do laboratório no Windows executa como usuário comum e só
+aceita operações fixas em VMs com o prefixo \cod{lab-\allowbreak{}}. Uma limitação conhecida é que o
+\cod{consolesvc} pertence aos grupos \cod{adm} e \cod{systemd-\allowbreak{}journal}, para que a
+visão geral leia as últimas linhas do \textit{journal}; os logs por serviço já usam o
+executor restrito, e retirar esses grupos ficou como trabalho futuro.
+
+\section{Entradas e comandos}
+Nenhum comando é montado com texto do usuário. Os executores recebem uma lista de
+argumentos (\textit{argv}) validada por listas permitidas de zonas, serviços, ações e
+faixas numéricas, e leem os arquivos do \textit{staging} sem seguir \textit{links}
+simbólicos. O executor do DNS recusa as diretivas \cod{\$INCLUDE} e \cod{\$GENERATE}.
+As consultas ao banco são parametrizadas pelo SQLAlchemy, e os \textit{templates} do
+painel exibem dados com \cod{textContent}, o que evita injeção de HTML. Os testes
+unitários de cada módulo incluem tentativas de injeção, que são recusadas.
+
+\section{Auditoria}\label{sec:auditoria}
+
+\begin{itemize}
+\item \textbf{O que entra:} login (sucesso, falha, 429), logout, toda requisição POST/PUT/DELETE, toda recusa 401/403/429, GETs sensíveis (\cod{/\allowbreak{}api/\allowbreak{}audit}, download/verificação FTP, leitura de mensagem, dados de conexão do laboratório, logs de serviço). O polling de estado é ignorado para não inflar a tabela.
+\item \textbf{Campos:} horário UTC, \cod{correlation\_\allowbreak{}id} (o mesmo da tarefa), usuário, perfil, ação, recurso, resultado (\cod{sucesso}/\cod{recusado}/\cod{falha}), status HTTP, IP de origem (do nginx, não forjável), detalhe JSON.
+\item \textbf{Sem segredos:} senhas, tokens, chaves de API e o token CSRF nunca vão para o detalhe; as recusas de CSRF registram só o motivo (\cod{csrf\_\allowbreak{}invalido}, \cod{origem\_\allowbreak{}invalida}). Gestão de usuários registra antes/depois sem senha.
+\item \textbf{Imutável pelo painel:} gatilhos SQLite \cod{audit\_\allowbreak{}event\_\allowbreak{}sem\_\allowbreak{}update} e \cod{audit\_\allowbreak{}event\_\allowbreak{}sem\_\allowbreak{}delete} recusam UPDATE e DELETE; o mesmo vale para \cod{lab\_\allowbreak{}event} e \cod{gw\_\allowbreak{}version}. Não existe rota de alteração.
+\item \textbf{Limite explicitado:} quem tem root no Debian pode apagar o arquivo do banco. A auditoria protege contra o uso do painel, não contra o administrador do sistema operacional; o backup diário (manual operacional §11.6) cobre perda acidental.
+\item \textbf{Retenção:} os eventos ficam no banco por \textbf{pelo menos 1 ano}. Em 07/12/2026 havia 3.635 eventos e o banco inteiro tinha 1,6 MB, então o volume não exige rotação durante o semestre. Arquivamento anual: com o console parado, o Admin exporta \cod{audit\_\allowbreak{}event} para \cod{backups/\allowbreak{}auditoria-\allowbreak{}<ano>.\allowbreak{}sql.\allowbreak{}gz} (root 600) e só então, fora do painel, recria a tabela; o procedimento fica registrado no manual. Os logs dos serviços seguem a rotação do journald e do logrotate do Debian (\cod{gateway/\allowbreak{}logrotate/\allowbreak{}console-\allowbreak{}gw} para as réplicas).
+\end{itemize}
+
+A aba Auditoria permite ao Admin consultar todos os eventos e ao Operador apenas os
+próprios, com filtros por usuário, ação, resultado e período e paginação de até 100
+eventos; o Leitor recebe 403. A prova T-AUD-01 mostrou que a tentativa de \textit{upload}
+de um Leitor é recusada com 403 e registrada como \cod{recusado}.
+
+\section{Rede de administração}
+O agente do laboratório escuta apenas em 192.168.56.1:8765, na rede \textit{host-only},
+com uma regra do \textit{firewall} do Windows que aceita conexões somente de
+192.168.56.10, uma lista \cod{allowed\_\allowbreak{}clients} e um \textit{token} Bearer de 256 bits. A
+comunicação é HTTP sem TLS, aceitável por estar restrita a uma rede isolada do host; essa
+decisão está registrada na ADR-03. O controlador do gateway, a API de serviços e o
+\cod{rndc} escutam apenas em 127.0.0.1.

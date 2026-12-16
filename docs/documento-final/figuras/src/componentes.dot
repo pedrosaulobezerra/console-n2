@@ -1,0 +1,15 @@
+digraph G {
+  rankdir=TB; fontname="Helvetica"; node [fontname="Helvetica",fontsize=10,shape=box,style="rounded"]; edge [fontname="Helvetica",fontsize=8];
+  subgraph cluster_z0 { label="Zona 0 · não confiável"; style=dashed; B [label="Navegador (JS do painel)"]; C [label="Cliente da API (X-Api-Key)"]; }
+  subgraph cluster_z1 { label="Zona 1 · borda TLS (nginx, www-data)"; style=dashed; P [label="gw-a :443 painel"]; G1 [label="gw-a :8443"]; G2 [label="gw-b :8444"]; }
+  subgraph cluster_z2 { label="Zona 2 · aplicação sem privilégio (consolesvc, gwctl, gwapi)"; style=dashed;
+    SEG [label="seguranca.py\nsessão, CSRF, expiração"]; AUD [label="audit.py\nganchos + limite de login"];
+    MOD [label="módulos: dns, dhcp, svc, lab,\ngw, ftp, mail, usuários"]; WK [label="lab_worker (thread)"];
+    CTL [label="console-gw-ctl :9200"]; API [label="console-gw-api :9101/:9102"]; DB [label="SQLite",shape=cylinder]; }
+  subgraph cluster_z3 { label="Zona 3 · root restrito (sudoers de comando único)"; style=dashed;
+    X1 [label="console-dns-apply"]; X2 [label="console-dhcp-apply / -read"]; X3 [label="console-gw-apply / -read / -chaves"]; X4 [label="console-svc"]; }
+  subgraph cluster_z4 { label="Zona 4 · host físico (host-only)"; style=dashed; AGT [label="lab-agent :8765 (token)"]; VBX [label="VBoxManage"]; }
+  B -> P [label="HTTPS + cookie Secure/HttpOnly/SameSite\n+ X-CSRF-Token"]; P -> SEG; SEG -> AUD -> MOD -> DB; WK -> DB;
+  C -> G1 [label="HTTPS"]; C -> G2 [label="HTTPS"]; G1 -> CTL [label="auth_request"]; G2 -> CTL; G1 -> API [label="proxy"]; G2 -> API;
+  MOD -> X1 [label="sudo -n argv"]; MOD -> X2; MOD -> X3; MOD -> X4; MOD -> AGT [label="HTTP + Bearer"]; AGT -> VBX; MOD -> CTL [label="GET /estado"];
+}

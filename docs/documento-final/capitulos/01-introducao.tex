@@ -1,0 +1,80 @@
+\chapter{Introdução}\label{cap:introducao}
+
+\section{Problema}
+Pequenas organizações costumam manter, em um único servidor Linux, os serviços que
+sustentam o trabalho diário: um sítio institucional, um repositório de arquivos, o correio
+eletrônico e o acesso remoto para administração. Nesse cenário, cada alteração é feita
+por uma pessoa que entra no servidor por SSH, frequentemente com privilégios de
+superusuário, e edita arquivos de configuração à mão. Não há validação antes de aplicar a
+mudança, não há registro de quem a fez e não existe um caminho seguro de volta quando
+algo dá errado. O conhecimento fica concentrado em poucas pessoas e um erro de digitação
+pode interromper serviços para toda a rede~\cite{enunciado-n2}.
+
+\section{Contexto de aplicação}
+O problema se agrava quando a infraestrutura cresce. A introdução de um servidor de
+nomes interno, de configuração dinâmica de endereços, de máquinas virtuais para
+estudantes e de novos serviços de aplicação multiplica os pontos em que uma alteração
+incorreta pode derrubar a rede. O projeto descrito neste relatório foi concebido para o
+contexto do Campus Acopiara do IFCE, em que um laboratório de ensino precisa oferecer
+esses serviços de forma reproduzível, auditável e operável por pessoas com diferentes
+níveis de responsabilidade.
+
+\section{Público-alvo e perfis}
+O console atende a três perfis, aplicados no backend a cada requisição. O
+\textbf{Admin} é o responsável pela infraestrutura: configura serviços, restaura versões
+e gere usuários, cotas e capacidade. O \textbf{Operador} é o técnico de suporte, que opera
+o dia a dia (registros DNS, reservas DHCP, ciclo de vida dos serviços, laboratórios e
+chaves do gateway) sem mudar a configuração dos servidores. O \textbf{Leitor} é o aluno,
+auditor ou gestor que consulta estado, métricas e logs sem alterar nada. A
+\autoref{tab:perfis} detalha os perfis.
+
+\section{Objetivos}
+\subsection{Objetivo geral}
+Desenvolver, sobre uma infraestrutura virtualizada construída pelo próprio discente, um
+console web único que permita a usuários autorizados operar serviços reais de um servidor
+Debian a partir do navegador de outra máquina, de modo que toda alteração seja
+validada, rastreável, verificada depois de aplicada, restaurável e auditada, sem que a
+aplicação execute com privilégios de superusuário.
+
+\subsection{Objetivos específicos}
+\begin{enumerate}
+  \item Construir um ambiente com duas máquinas virtuais (servidor Debian e cliente
+        Ubuntu) em uma rede interna isolada, compreendendo cada camada envolvida na
+        comunicação (N1);
+  \item Implantar e integrar os serviços HTTP, FTP, SMTP, IMAP e SSH, comprovando a
+        integração entre eles e a recuperação de falhas (N1);
+  \item Desenvolver um console web com login, perfis de acesso, visão geral do servidor e
+        operações reais sobre os serviços existentes (N2, parte~1);
+  \item Implantar DNS interno com BIND~9 e DHCP com Kea, operados pelo console com
+        validação, versões e restauração (incrementos 1 e 2);
+  \item Construir um laboratório virtual sob demanda no VirtualBox, com cota, reserva de
+        capacidade, prontidão verificada e recuperação (incremento 3);
+  \item Implantar um serviço de rede exclusivo, um gateway de APIs com cota global entre
+        réplicas, e avaliá-lo por experimento de carga controlada (incremento 4);
+  \item Aplicar controles de segurança (HTTPS, proteção contra CSRF, expiração de sessão,
+        privilégio mínimo) e auditoria persistente e imutável;
+  \item Documentar o sistema de forma suficiente para outra pessoa reproduzi-lo e operá-lo,
+        e publicá-lo em repositório Git remoto.
+\end{enumerate}
+
+\section{Escopo e restrições}
+O escopo compreende um servidor gerenciado (VM Debian), um cliente de teste (VM
+Ubuntu), o host físico Windows com o VirtualBox, a rede interna \cod{lab}
+(192.168.100.0/24) e a rede \textit{host-only} 192.168.56.0/24. Ficam fora do escopo a
+administração simultânea de vários servidores, a publicação do console na Internet, a
+alta disponibilidade do próprio console e o IPv6. O trabalho foi limitado por um único
+host físico com 15,7~GB de RAM, pelas VMs da rede interna sem acesso à Internet e pela
+exigência de desenvolver interface, backend e executores próprios, sem painéis prontos.
+
+\section{Organização do documento}
+O \autoref{cap:fundamentacao} apresenta os conceitos que embasam o trabalho. O
+\autoref{cap:evolucao} descreve a forma de trabalho e a evolução do projeto da N1 à
+entrega. Os capítulos~\ref{cap:infra-n1} a~\ref{cap:console-p1} registram, em detalhe, o
+que foi construído na N1 e na primeira parte da N2. Os capítulos~\ref{cap:requisitos} a
+\ref{cap:adrs} documentam o projeto final: requisitos, casos de uso, infraestrutura,
+arquitetura, interfaces, segurança, os quatro incrementos, com destaque para o serviço
+exclusivo (o gateway de APIs, \autoref{cap:gateway}), e as decisões arquiteturais. Os
+capítulos~\ref{cap:implantacao} a~\ref{cap:testes} tratam de implantação, operação e
+testes. Por fim, o \autoref{cap:guia} traz um guia rápido dos serviços, o
+\autoref{cap:apresentacao} descreve a apresentação e o \autoref{cap:conclusao}
+reúne repositório, limitações e conclusão.

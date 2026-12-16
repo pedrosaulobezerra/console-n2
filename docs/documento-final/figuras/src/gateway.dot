@@ -1,0 +1,10 @@
+digraph G { rankdir=LR; fontname="Helvetica"; node [fontname="Helvetica",fontsize=10,shape=box,style="rounded"]; edge [fontname="Helvetica",fontsize=8];
+  CLI [label="Cliente da API\n(X-Api-Key)"];
+  subgraph cluster_r { label="Réplicas nginx + njs (TLS)"; style=dashed; A [label="gw-a :8443"]; B [label="gw-b :8444"]; }
+  CTL [label="Controlador :9200\ncota global (token bucket)\nhashes das chaves"];
+  subgraph cluster_api { label="API de serviços (gwapi)"; style=dashed; P1 [label=":9101"]; P2 [label=":9102"]; }
+  CON [label="Console (aba Gateway)\nversões, executor root"];
+  CLI -> A; CLI -> B; A -> CTL [label="auth_request\n(timeout 150 ms)"]; B -> CTL;
+  A -> P1 [label="proxy"]; A -> P2; B -> P1; B -> P2;
+  CON -> CTL [label="GET /estado"]; CON -> A [label="nginx -t + reload\nescalonado a→b",style=dashed]; CON -> B [style=dashed];
+}

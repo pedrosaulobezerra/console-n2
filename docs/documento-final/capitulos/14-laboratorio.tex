@@ -1,0 +1,161 @@
+\chapter{Incremento 3: laboratório virtual sob demanda}\label{cap:laboratorio}
+
+O laboratório virtual, incremento de maior peso no enunciado, permite que um usuário
+autorizado peça pelo console um desktop Linux, que é criado automaticamente no
+VirtualBox do host físico a partir de uma imagem-base versionada e entregue por RDP ao
+cliente Ubuntu. A solução separa três papéis: o console no Debian (API \cod{/\allowbreak{}api/\allowbreak{}lab},
+\textit{worker} e aba Laboratórios), o agente no host Windows (\cod{lab-\allowbreak{}agent}, que opera o
+VirtualBox) e o Kea, que entrega o endereço pelo qual o console descobre a instância.
+
+\section{Catálogo, perfis, cotas e capacidade}
+
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}p{11.2cm}@{}}
+\caption{Catálogo e políticas do laboratório}\label{tab:lab-politicas}\\
+\toprule
+\textbf{Tema} & \textbf{Implementação} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Tema} & \textbf{Implementação} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+Agente do host & \cod{infra/\allowbreak{}lab-\allowbreak{}agent/\allowbreak{}agent.\allowbreak{}py} (FastAPI) em \cod{C:\allowbreak{}\textbackslash{}lab-\allowbreak{}agent}; \cod{install.\allowbreak{}ps1} cria o venv e o token; \cod{run.\allowbreak{}ps1} inicia; \cod{firewall.\allowbreak{}ps1} (Admin) abre a 8765 só para 192.168.56.10 \\
+Catálogo & \cod{lab\_\allowbreak{}image}: \cod{BASE-\allowbreak{}LINUX-\allowbreak{}v1@base-\allowbreak{}v4} (Ubuntu Server 24.04 + Xfce + xrdp), versão e SHA-256 da cadeia de discos; nova versão = novo snapshot + nova linha \\
+Perfis & \cod{pequeno} 1 vCPU / 2048 MiB e \cod{medio} 2 vCPU / 3072 MiB (iguais no banco e no \cod{lab-\allowbreak{}agent.\allowbreak{}config.\allowbreak{}json}) \\
+Cotas & \cod{lab\_\allowbreak{}quota} por usuário; sem linha = 1 instância, 2 vCPU, 3072 MiB; Admin altera pela aba \\
+Capacidade & \cod{lab\_\allowbreak{}capacity} (padrão 3 vCPU, 5120 MiB, 2 instâncias) + limites físicos do agente (\cod{max\_\allowbreak{}instances} 2, \cod{ram\_\allowbreak{}reserve\_\allowbreak{}mb} 512, \cod{min\_\allowbreak{}free\_\allowbreak{}disk\_\allowbreak{}gb} 15) \\
+Estados & \cod{solicitada → em\_\allowbreak{}criacao → iniciando (ligar,\allowbreak{} aguardando\_\allowbreak{}ip,\allowbreak{} personalizando,\allowbreak{} aguardando\_\allowbreak{}rdp) → disponivel ⇄ desligada}; \cod{falha}; \cod{em\_\allowbreak{}exclusao → excluida} \\
+Identidade dos clones & nome \cod{lab-\allowbreak{}<usuario>-\allowbreak{}<id>}, MAC novo do VirtualBox, IP do Kea, hostname, senha do \cod{labadmin} e chaves de host novas pelo \cod{lab-\allowbreak{}personalize}; \cod{machine-\allowbreak{}id} gerado no 1º boot \\
+Política de dados & senha cifrada (Fernet) só para o dono em \cod{disponivel}, apagada na exclusão; eventos imutáveis em \cod{lab\_\allowbreak{}event}; nenhum dado do usuário fica na imagem-base; a exclusão apaga o disco diferencial \\
+Recuperação de tarefas & o estado e a etapa ficam no banco; ao reiniciar, o worker retoma; tarefas \cod{executando} sem progresso até o prazo (10 min) viram \cod{falha} com motivo e liberam recursos parciais; a reconciliação lista e permite remover órfãs (Admin) \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+
+A imagem \cod{BASE-\allowbreak{}LINUX-\allowbreak{}v1@base-\allowbreak{}v4} usa o Ubuntu Server 24.04 LTS com Xfce e xrdp,
+instalado de forma desatendida pelo \textit{script} \cod{01-\allowbreak{}criar-\allowbreak{}base.\allowbreak{}ps1}. No
+planejamento, o Xubuntu 26.04 LTS chegou a ser considerado, por ser leve e igual ao
+cliente, mas a imagem final foi construída sobre o Ubuntu Server 24.04. Cada nova versão
+da base gera um novo \textit{snapshot} e uma nova linha no catálogo e vale apenas para as
+instâncias futuras.
+\pendente{confirmar o motivo da troca do Xubuntu 26.04 pelo Ubuntu Server 24.04.}
+
+\section{Ciclo de vida e estados}
+A \autoref{fig:estados-lab} mostra a máquina de estados da instância.
+\begin{figure}[htb]
+\caption{Estados de uma instância do laboratório}\label{fig:estados-lab}
+\centering\includegraphics[width=\textwidth]{figuras/estados-lab.pdf}
+\legend{Fonte: elaborado pelo autor.}
+\end{figure}
+
+\section{Admissão e provisionamento}
+O pedido passa por uma \textbf{admissão} em uma única transação serializada: o backend
+valida perfil e imagem, aplica a \cod{Idempotency-\allowbreak{}Key}, confere a cota do usuário e a
+capacidade reservável do host e grava instância, reserva e tarefa. Sem capacidade, recusa
+com 507 antes que qualquer VM exista. Como o SQLite não tem \cod{SELECT .\allowbreak{}.\allowbreak{}.\allowbreak{} FOR UPDATE},
+a serialização usa uma trava de processo, \cod{flock} e um único \textit{commit}.
+
+O \textit{worker}, uma \textit{thread} do console com todo o estado no banco, leva a instância
+adiante: em \cod{em\_\allowbreak{}criacao}, pede ao agente um clone vinculado do \textit{snapshot}, ligado
+à rede \cod{lab}; em \cod{iniciando}, liga a VM, aguarda a concessão do Kea para o MAC do
+clone (lida por \cod{console-\allowbreak{}dhcp-\allowbreak{}read}), personaliza a instância por SSH com chave
+dedicada (\cod{sudo lab-\allowbreak{}personalize <nome>}, com a senha nova enviada pela entrada
+padrão) e aguarda a porta 3389 responder a duas conexões TCP seguidas. Só então a
+instância fica \cod{disponivel} e só então o dono recebe IP, porta, usuário e senha. Cada
+clone recebe nome \cod{lab-\allowbreak{}<usuario>-\allowbreak{}<id>}, MAC novo, \textit{hostname}, senha do
+\cod{labadmin}, chaves de host e \cod{machine-\allowbreak{}id} próprios. A cada 30~s, uma
+reconciliação compara o banco com o host e corrige divergências.
+
+\section{Decisões do laboratório}
+
+\begin{description}
+\item[ADR-L1: Reserva de capacidade na admissão, mantida até a exclusão] A admissão reserva vCPU e memória do perfil na mesma transação que cria a instância (trava de processo + \cod{flock} + um commit; o SQLite não tem \cod{SELECT .\allowbreak{}.\allowbreak{}.\allowbreak{} FOR UPDATE}). A reserva continua com a VM desligada e só é liberada em \cod{excluida}. *Consequência*: ligar nunca falha por reserva; o custo é capacidade presa em VM desligada, aceitável com cota de 1 por usuário. Provado em T-VDI-03 (K1, K3).
+\item[ADR-L2: ''Disponível'' só com a porta 3389 respondendo] VM ligada não é desktop pronto. O worker exige concessão ativa do Kea para o MAC, personalização concluída e duas conexões TCP à 3389. Os dados de conexão só saem nesse estado. Provado em T-VDI-02 (E2, R1, R2) e T-VDI-04 (C3, C4).
+\item[ADR-L3: Worker em thread com estado no banco, em vez de fila externa] Cada passo é curto e idempotente; esperas viram ''tente de novo em 3 s'' com prazo (10 min). A recuperação de provisionamento incompleto é o próprio laço lendo o banco depois de um reinício; uma trava de arquivo garante um único worker. Provado em T-VDI-04 (R1 a R4).
+\item[ADR-L4: Personalização por SSH com chave dedicada] A base não tem Guest Additions. O console (usuário \cod{consolesvc}, sem sudo local) entra como \cod{labadmin} com a chave \cod{provision\_\allowbreak{}ed25519}, que mora só no Debian (\cod{/\allowbreak{}var/\allowbreak{}lib/\allowbreak{}console-\allowbreak{}n2/\allowbreak{}keys}, 600), e executa apenas \cod{sudo /\allowbreak{}usr/\allowbreak{}local/\allowbreak{}sbin/\allowbreak{}lab-\allowbreak{}personalize <nome>}; a senha vai pelo stdin (não aparece em \cod{ps} nem em log).
+\item[ADR-L5: Chave de host SSH aceita na primeira conexão, um known\_\allowbreak{}hosts por instância] Cada clone gera chaves de host próprias no 1º boot e o \cod{lab-\allowbreak{}personalize} gera de novo, então não existe chave conhecida de antemão. O console aceita a primeira (\cod{accept-\allowbreak{}new}) num arquivo por instância, apagado na exclusão. *Risco aceito*: a rede ''lab'' é interna, sem saída, só com Debian, Ubuntu cliente e clones.
+\item[ADR-L6: Senha da instância gerada pelo backend e guardada cifrada] 20 caracteres de \cod{[A-\allowbreak{}Za-\allowbreak{}z0-\allowbreak{}9\%+=\allowbreak{}\_\allowbreak{}.\allowbreak{}-\allowbreak{}]}, sem os ambíguos \cod{l I 1 O 0 o} nem \cod{@} (descoberto no 1º teste real: a senha foi digitada com ''1'' no lugar de ''l''). Cifrada com Fernet (chave derivada por HKDF do \cod{SECRET\_\allowbreak{}KEY}); só o dono a vê, só em \cod{disponivel}, com \cod{Cache-\allowbreak{}Control:\allowbreak{} no-\allowbreak{}store}, e a leitura é registrada. Há ''Nova senha'' para o dono.
+\item[ADR-L7: Duas camadas de limite de capacidade] O backend controla a capacidade \textbf{reservável} (contrato: 2 instâncias, 3 vCPU, 5 GiB; Admin ajusta) e a cota por usuário; o agente controla a capacidade \textbf{física} no momento de ligar (RAM livre $\ge$ memória do perfil + folga \cod{ram\_\allowbreak{}reserve\_\allowbreak{}mb}, hoje 512 MB). Se o host não tiver RAM, o agente recusa (507) e a instância vai para \cod{falha} com o motivo, em vez de o Windows entrar em swap. Os roteiros conferem a RAM antes de começar.
+\item[ADR-L8: Agente sem comando livre, HTTP com token na rede host-only] O agente só aceita rotas fixas com nomes \cod{lab-\allowbreak{}*}, chama o \cod{VBoxManage} por lista de argumentos, responde só para 192.168.56.10 e exige token Bearer (em \cod{/\allowbreak{}etc/\allowbreak{}console-\allowbreak{}n2.\allowbreak{}env}, root 600). Sem TLS na rede host-only (risco aceito, TLS é opcional na config).
+\item[ADR-L9: Autorização no backend por perfil e por dono] Leitor lê catálogo e capacidade; Operador cria e opera as próprias; Admin vê e opera todas, ajusta cota e capacidade, reconcilia e remove órfãs, mas não recebe senhas alheias. Instância de outro usuário responde 404 (não revela que existe).
+\item[ADR-L10: Histórico do laboratório imutável] Tabela \cod{lab\_\allowbreak{}event} com gatilhos SQLite que impedem UPDATE/DELETE (mesmo padrão da auditoria), além dos ganchos de \cod{audit.\allowbreak{}py} para toda escrita em \cod{/\allowbreak{}api/\allowbreak{}lab} e para a leitura dos dados de conexão.
+\end{description}
+
+\section{Recuperação}
+O T-VDI-04 provou a recuperação em quatro situações. Uma VM desligada direto no agente
+foi marcada como \cod{desligada} pelo console sozinho; religada fora do console, passou a
+\cod{iniciando} e só voltou a \cod{disponivel} depois de IP e porta 3389 (42~s). Com o
+agente parado, o painel mostrou ``inacessível'' e capacidade ``desatualizada'', sem número
+inventado, e nenhum estado mudou. A exclusão liberou a reserva (2048 $\rightarrow$ 0~MiB) e
+679~MB de RAM do host. Por fim, o \cod{console-\allowbreak{}n2} foi reiniciado com uma instância na
+etapa de ligar: o \textit{worker} retomou do banco e a instância ficou disponível 57~s
+depois, sem VM duplicada e sem falha no histórico.
+
+\section{Provas de aceitação}
+
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{2.4cm}>{\raggedright\arraybackslash}p{6.6cm}>{\raggedright\arraybackslash}p{1.4cm}>{\raggedright\arraybackslash}p{4.2cm}@{}}
+\caption{Provas de aceitação do laboratório (ambiente real)}\label{tab:lab-provas}\\
+\toprule
+\textbf{Prova} & \textbf{O que demonstra} & \textbf{Resultado} & \textbf{Evidência} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Prova} & \textbf{O que demonstra} & \textbf{Resultado} & \textbf{Evidência} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+T-VDI-01 & Agente: cria clone linkado com perfil, liga, desliga, exclui; base intacta & 18/18 & \cod{C:\allowbreak{}\textbackslash{}lab-\allowbreak{}agent\textbackslash{}evidencias\textbackslash{}T-\allowbreak{}VDI-\allowbreak{}01-\allowbreak{}agente-\allowbreak{}20261204-\allowbreak{}165231.\allowbreak{}txt} \\
+T-VDI-02 & Provisionamento pelo console, prontidão verificada, dados de conexão só para o dono, métricas reais & 18/18 & \cod{evidencias/\allowbreak{}T-\allowbreak{}VDI-\allowbreak{}02-\allowbreak{}20261205-\allowbreak{}193233.\allowbreak{}txt} \\
+T-VDI-02 (manual) & Remmina no Ubuntu cliente abriu o desktop Xfce de \cod{lab-\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{}} em 192.168.100.101:3389 & OK & print do Remmina \\
+T-VDI-03 & Cota, reserva transacional, capacidade, idempotência e autorização por perfil e por dono & 23/23 & \cod{evidencias/\allowbreak{}T-\allowbreak{}VDI-\allowbreak{}03-\allowbreak{}20261205-\allowbreak{}195429.\allowbreak{}txt} \\
+T-VDI-04 & Reconciliação banco$\times$host, agente fora do ar, exclusão liberando recursos, reinício do console no meio do provisionamento & 20/20 & \cod{evidencias/\allowbreak{}T-\allowbreak{}VDI-\allowbreak{}04-\allowbreak{}20261205-\allowbreak{}200229.\allowbreak{}txt} \\
+Testes automatizados & Backend com agente simulado (estados, cota, concorrência, recuperação, segredos fora do log) & 27 passed & \cod{tests/\allowbreak{}test\_\allowbreak{}lab\_\allowbreak{}backend.\allowbreak{}py} \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+
+\section{Medições}
+
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{7.4cm}>{\raggedright\arraybackslash}p{4cm}>{\raggedright\arraybackslash}p{3.2cm}@{}}
+\caption{Medições do laboratório virtual}\label{tab:lab-medicoes}\\
+\toprule
+\textbf{Medida} & \textbf{Valor} & \textbf{Fonte} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Medida} & \textbf{Valor} & \textbf{Fonte} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+Pedido $\rightarrow$ \cod{disponivel} (perfil pequeno) & 88 s & T-VDI-02, \cod{E1} \\
+$\hookrightarrow$ admissão $\rightarrow$ clone linkado criado & 3 s $\rightarrow$ 6 s (clone em \textasciitilde{}3 s) & linha do tempo T-VDI-02 \\
+$\hookrightarrow$ comando de ligar $\rightarrow$ IP no Kea (boot + DHCP) & 6 s $\rightarrow$ \textasciitilde{}63 s (\textasciitilde{}57 s) & linha do tempo T-VDI-02 \\
+$\hookrightarrow$ IP no Kea $\rightarrow$ desktop pronto na 3389 (personalização + xrdp) & 26 s (22:32:03Z $\rightarrow$ 22:32:29Z) & T-VDI-02, após \cod{E2} \\
+VM ligada (comando) $\rightarrow$ desktop pronto & \textasciitilde{}82 s (6,0 s $\rightarrow$ 87,7 s) & linha do tempo T-VDI-02 \\
+Religar sem nova personalização (senha mantida) & confirmado (1 personalização no histórico) & T-VDI-03, \cod{Z8} \\
+Religada fora do console $\rightarrow$ disponível & 42 s & T-VDI-04, \cod{C4} \\
+Retomada após reinício do console $\rightarrow$ disponível & 57 s & T-VDI-04, \cod{R2} \\
+Detecção de VM desligada fora do console & 24 s (reconciliação a cada 30 s) & T-VDI-04, \cod{C1} \\
+RAM livre do host: antes $\rightarrow$ com 1 instância ligada & 3138 $\rightarrow$ 2447 MB ($-$691 MB) & T-VDI-02, \cod{M1} \\
+RAM livre do host: antes $\rightarrow$ depois da exclusão & 2101 $\rightarrow$ 2780 MB (+679 MB) & T-VDI-04, \cod{D4} \\
+Exclusão pelo console & 6 s & T-VDI-04, \cod{D1} \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+
+A linha do tempo completa do T-VDI-02 foi: \cod{solicitada} em 0,0~s; clonagem em 3,0~s;
+ligar em 6,0~s; aguardando IP em 15,1~s; personalizando em 63,4~s; aguardando RDP em
+81,6~s; \cod{disponivel} em 87,7~s. A maior parte do tempo é a inicialização do
+convidado até pedir DHCP. Por isso o VirtualBox mostra a VM ``ligada'' cerca de 80~s
+antes de o desktop estar pronto, o que justifica a verificação da porta 3389 (ADR-L2).
+
+Também se observou que uma instância de 2~GiB consome menos RAM do host do que o
+perfil reserva (cerca de 0,7~GB medidos), porque o VirtualBox só ocupa a memória que o
+convidado de fato usa. Por isso o console mostra separadamente o valor
+\textbf{reservado} (contrato, no banco) e o \textbf{consumido} (medição real do host).
+
+\section{Limites observados}
+O único host físico comprova provisionamento, isolamento e acesso remoto, mas não alta
+disponibilidade nem capacidade para uma turma inteira. Com 15,7~GB de RAM no host e o
+Debian e o Ubuntu ligados, coube na prática \textbf{uma} instância ligada por vez, que foi o
+número de sessões efetivamente testadas simultaneamente; o perfil \cod{medio} (3~GiB) só
+liga com o Windows bem aliviado, e a T-VDI-02 registrou também uma recusa correta por
+RAM insuficiente. O acesso RDP só é possível a partir da rede \cod{lab}, a conexão é por
+IP (sem registro DNS automático das instâncias), uma instância em \cod{falha} não é refeita
+sozinha e o desktop é persistente enquanto a instância existir: os dados do usuário ficam
+no disco diferencial do clone e são apagados apenas na exclusão, nunca no \textit{logout}.

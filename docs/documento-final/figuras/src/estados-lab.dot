@@ -1,0 +1,6 @@
+digraph G { rankdir=LR; fontname="Helvetica"; node [fontname="Helvetica",fontsize=10,shape=box,style="rounded"]; edge [fontname="Helvetica",fontsize=8];
+  S [label="solicitada"]; C [label="em_criacao\n(clone vinculado)"]; I [label="iniciando\nligar → aguardando_ip →\npersonalizando → aguardando_rdp"];
+  D [label="disponivel",style="rounded,bold"]; O [label="desligada"]; F [label="falha\n(com motivo)"]; E [label="em_exclusao"]; X [label="excluida\n(reserva liberada)"];
+  S -> C [label="admissão OK"]; C -> I; I -> D [label="IP no Kea + 3389 duas vezes"]; D -> O [label="desligar"]; O -> I [label="religar\n(sem nova personalização)"];
+  C -> F; I -> F [label="prazo 10 min"]; D -> E [label="excluir"]; O -> E; F -> E; E -> X;
+}

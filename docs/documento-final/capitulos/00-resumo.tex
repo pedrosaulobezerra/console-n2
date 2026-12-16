@@ -1,0 +1,29 @@
+% ---------------- Resumo ----------------
+\setlength{\absparsep}{18pt}
+\begin{resumo}
+Este relatório documenta, do ambiente virtual à implantação final, o desenvolvimento
+de um laboratório de serviços de rede e de um console web para administrá-lo, realizado
+ao longo das avaliações N1 e N2 da disciplina. Na primeira etapa, construiu-se uma
+infraestrutura virtualizada com um servidor Debian~13 e um cliente Ubuntu em uma rede
+interna isolada, na qual foram implantados e integrados os serviços HTTP (Apache), FTP
+(vsftpd), correio eletrônico (Postfix e Dovecot) e acesso remoto (OpenSSH). Na segunda
+etapa, esses serviços passaram a ser operados por um console único, desenvolvido em
+Python com Flask e SQLite, que separa interface, backend e executores privilegiados de
+comando único. Sobre essa base foram acrescentados quatro incrementos: DNS interno com
+BIND~9, DHCP com Kea, um laboratório virtual sob demanda que cria desktops remotos
+automaticamente no VirtualBox e, como serviço exclusivo, um gateway de APIs com duas
+réplicas e cota global. Toda alteração segue o mesmo fluxo: autorização por perfil,
+validação, tarefa rastreável, aplicação com verificação posterior, versão restaurável e
+registro em auditoria imutável. A solução foi verificada por 106 testes automatizados e por
+provas de aceitação no ambiente real, entre elas a regressão da base (12/12), a
+implantação a partir de clone limpo (12/12), o provisionamento do laboratório, que deixou
+um desktop pronto em 88~s, e um experimento de carga que sustentou 700~requisições por
+segundo no gateway, com custo adicional de p95 inferior a 2~ms até 200~req/s. O relatório
+registra também as decisões arquiteturais, as limitações observadas e os procedimentos
+para reproduzir e operar a versão entregue.
+
+\textbf{Repositório}: \url{https://github.com/pedrosaulobezerra/console-n2} · \textbf{Versão}: tag \cod{entrega-\allowbreak{}final-\allowbreak{}n2}
+
+\textbf{Palavras-chave}: administração de redes. DNS. DHCP. virtualização. gateway de APIs.
+\end{resumo}
+

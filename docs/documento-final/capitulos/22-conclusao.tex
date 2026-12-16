@@ -1,0 +1,89 @@
+\chapter{Repositório, limitações e conclusão}\label{cap:conclusao}
+
+\section{Repositório e versão avaliada}
+O código, a documentação técnica, os ADRs e as evidências estão no repositório público
+\url{https://github.com/pedrosaulobezerra/console-n2} \cite{repositorio}. A versão
+avaliada é a marcada pela \emph{tag} anotada \cod{entrega-\allowbreak{}final-\allowbreak{}n2}, criada depois do
+ensaio da apresentação (\autoref{cap:apresentacao}). No momento da redação deste
+documento, o \emph{commit} mais recente do ramo principal é \cod{5e250b5}, que registra a
+conclusão das provas finais (T-DHCP-02, T-BASE-final e T-DEP) e o roteiro da
+apresentação. O repositório não contém senhas, \emph{tokens}, chaves privadas, bancos de
+dados nem discos de máquinas virtuais: os valores reais ficam em
+\cod{/\allowbreak{}etc/\allowbreak{}console-\allowbreak{}n2.\allowbreak{}env} (dono \cod{root}, modo 600) no Debian e em
+\cod{C:\allowbreak{}\textbackslash lab-\allowbreak{}agent\textbackslash data} no Windows, e o arquivo
+\cod{.\allowbreak{}env.\allowbreak{}example} traz apenas valores fictícios.
+
+\section{Itens concluídos}
+Ao final do desenvolvimento, todos os requisitos obrigatórios do enunciado
+\cite{enunciado-n2} foram implementados e verificados no ambiente real:
+\begin{itemize}
+\item a infraestrutura virtual da N1, com Debian como servidor e Ubuntu como cliente, e os
+serviços HTTP, FTP, SMTP, IMAP e SSH integrados (capítulos~\ref{cap:infra-n1}
+e~\ref{cap:servicos-n1});
+\item o console integrado, com perfis Admin, Operador e Leitor aplicados no backend,
+HTTPS, CSRF, expiração de sessão, limite de tentativas de login e auditoria imutável
+(\autoref{cap:seguranca});
+\item o DNS com BIND 9 e o DHCP com Kea, operados pelo painel com validação, versões e
+restauração, incluindo a migração do cliente para endereçamento dinâmico
+(\autoref{cap:dnsdhcp});
+\item o laboratório virtual sob demanda, com catálogo, perfis, cota, reserva de
+capacidade, clone vinculado automático, prontidão RDP verificada e reconciliação
+(\autoref{cap:laboratorio});
+\item o gateway de APIs, serviço exclusivo do projeto, com duas réplicas, autenticação por
+chave, cota global entre réplicas, modo degradado e experimento de carga
+(\autoref{cap:gateway});
+\item a regressão final: 106 testes automatizados aprovados, T-BASE-final com 12 de 12
+verificações e implantação a partir de clone limpo (T-DEP) com 12 de 12
+(\autoref{cap:testes}).
+\end{itemize}
+
+\section{Limitações}
+As limitações conhecidas foram mantidas explícitas, junto com o impacto e o tratamento
+de cada uma (\autoref{tab:limitacoes}).
+
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.7cm}>{\raggedright\arraybackslash}p{4.6cm}>{\raggedright\arraybackslash}p{4.6cm}>{\raggedright\arraybackslash}p{4.4cm}@{}}
+\caption{Limitações conhecidas}\label{tab:limitacoes}\\
+\toprule
+\textbf{\#} & \textbf{Limitação} & \textbf{Impacto} & \textbf{Tratamento} \\
+\midrule\endfirsthead
+\toprule
+\textbf{\#} & \textbf{Limitação} & \textbf{Impacto} & \textbf{Tratamento} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+L1 & Um único servidor gerenciado & O escopo do Operador por servidor existe no código (\cod{ESCOPO\_\allowbreak{}OPERADOR}), mas só há \cod{debian} & Documentado \\
+L2 & O Flask roda com o servidor embutido atrás do nginx & Adequado ao laboratório; em produção, seria indicado o gunicorn & Documentado \\
+L3 & SQLite como banco & Uma escrita por vez; suficiente para o volume do laboratório & Admissão do laboratório serializada com trava e \cod{flock} (ADR-05) \\
+L4 & A Visão geral lê o \emph{journal} geral & O \cod{consolesvc} está nos grupos \cod{adm} e \cod{systemd-\allowbreak{}journal}, leitura mais ampla que o necessário & Logs por serviço já usam o executor restrito; retirar os grupos é trabalho futuro \\
+L5 & O agente do laboratório usa HTTP com \emph{token}, sem TLS & Exposição limitada à rede \emph{host-only}, isolada do exterior & Justificado no ADR-03 \\
+L6 & Laboratório limitado pela RAM do host & Cabe cerca de uma instância ligada por vez com o Debian em 2560~MB & Capacidade reservável configurada pelo Admin \\
+L7 & Auditoria sem rotação automática & Crescimento lento, da ordem de centenas de kilobytes & Política de retenção descrita no \autoref{cap:arquitetura} \\
+L8 & Gateway e controlador na mesma máquina virtual do console & As réplicas são independentes entre si, mas não há redundância de máquina & Modo degradado cobre a falha do controlador; múltiplos hosts ficam como trabalho futuro \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+
+\section{Conclusão}
+O projeto partiu de um servidor Linux configurado manualmente na N1, com serviços
+básicos de rede administrados por terminal, e chegou a um console web que opera esses
+serviços e os novos (DNS, DHCP, laboratório virtual e gateway de APIs) com controle de
+acesso, validação antes de aplicar, verificação depois de aplicar, versões restauráveis
+e auditoria. A decisão de não executar a aplicação como \cod{root}, delegando cada
+operação privilegiada a um executor de comando único autorizado no \cod{sudoers}, se
+mostrou adequada: nenhuma funcionalidade exigiu ampliar esse privilégio, e as recusas
+foram testadas e registradas.
+
+O gateway de APIs, serviço exclusivo do projeto, concentrou as decisões de arquitetura
+mais relevantes. A cota global entre réplicas, coordenada por um controlador, impediu que
+um cliente dobrasse o seu limite ao alternar entre as instâncias, como verificado pelo
+T-GW-07 e pela hipótese H2 do experimento (10,0~req/s aceitas contra 20,0~req/s sem a
+coordenação). O modo degradado garantiu que a falha do controlador não produzisse erros
+5xx nem ultrapassasse o limite global (T-GW-08 e H4), e o experimento de carga mostrou um
+custo do gateway de no máximo 2~ms no percentil 95 até 200~req/s e capacidade sustentável
+de 700~req/s, acima da meta de 300~req/s.
+
+Do ponto de vista de engenharia, a rastreabilidade entre requisitos, componentes,
+testes, evidências e \emph{commits} permitiu demonstrar cada funcionalidade com prova
+no ambiente real, e manter no histórico também as rodadas que falharam, com a causa
+registrada. Como trabalhos futuros, destacam-se o gerenciamento de mais de um servidor,
+a substituição do servidor embutido do Flask, o uso de TLS no agente do laboratório, a
+rotação da auditoria e a distribuição do gateway em mais de uma máquina.

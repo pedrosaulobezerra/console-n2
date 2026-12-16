@@ -1,0 +1,167 @@
+\chapter{Interfaces e contratos}\label{cap:interfaces}
+
+O painel conversa com o backend por uma API JSON servida em
+\cod{https:\allowbreak{}/\allowbreak{}/\allowbreak{}192.\allowbreak{}168.\allowbreak{}56.\allowbreak{}10} (a partir do Windows) ou \cod{https:\allowbreak{}/\allowbreak{}/\allowbreak{}192.\allowbreak{}168.\allowbreak{}100.\allowbreak{}10} (a partir
+do Ubuntu). Todas as respostas são JSON, exceto \cod{/\allowbreak{}}, \cod{/\allowbreak{}login} e os
+\textit{downloads}. Este capítulo reúne as regras comuns e as rotas de cada módulo; os
+contratos detalhados dos serviços, do laboratório e do gateway estão nos documentos
+\cod{api-\allowbreak{}servicos.\allowbreak{}md}, \cod{lab-\allowbreak{}backend.\allowbreak{}md} e \cod{gateway-\allowbreak{}api.\allowbreak{}md} do
+repositório~\cite{repositorio}.
+Base: \cod{https:\allowbreak{}/\allowbreak{}/\allowbreak{}192.\allowbreak{}168.\allowbreak{}56.\allowbreak{}10} ou \cod{https:\allowbreak{}/\allowbreak{}/\allowbreak{}192.\allowbreak{}168.\allowbreak{}100.\allowbreak{}10} (painel) · todas as respostas em JSON (exceto \cod{/\allowbreak{}}, \cod{/\allowbreak{}login} e downloads). Detalhe por módulo: Serviços em api-servicos.md, Laboratório em lab-backend.md §5 (e a API do agente em \cod{infra/\allowbreak{}lab-\allowbreak{}agent/\allowbreak{}README.\allowbreak{}md}), Gateway em gateway-api.md §3, §4 e §8.
+
+\section{Regras comuns}
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}p{11.4cm}@{}}
+\caption{Regras comuns}\label{tab:api-1}\\
+\toprule
+\textbf{Tema} & \textbf{Regra} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Tema} & \textbf{Regra} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+\textbf{Autenticação} & sessão do Flask-Login por cookie \cod{session} (\cod{HttpOnly}, \cod{Secure}, \cod{SameSite=\allowbreak{}Lax}) obtida em \cod{POST /\allowbreak{}login}. Sem sessão: rotas \cod{/\allowbreak{}api/\allowbreak{}*} $\rightarrow$ \textbf{401} JSON (o painel redireciona para \cod{/\allowbreak{}login?expirada=\allowbreak{}1}); páginas $\rightarrow$ redirecionamento ao login \\
+\textbf{CSRF} & toda escrita (POST/PUT/PATCH/DELETE) autenticada e o próprio \cod{POST /\allowbreak{}login} exigem o token: campo \cod{csrf\_\allowbreak{}token} no formulário de login ou cabeçalho \cod{X-\allowbreak{}CSRF-\allowbreak{}Token} nas APIs (o token vem da \cod{<meta name=\allowbreak{}"csrf-\allowbreak{}token">} ou de \cod{GET /\allowbreak{}api/\allowbreak{}sessao}). Além disso, \cod{Origin}/\cod{Referer} precisa ser o próprio painel. Falha $\rightarrow$ \textbf{403} `\{''erro'':''csrf\_\allowbreak{}invalido'' \\
+\textbf{Expiração} & 30 min sem interação (\cod{SESSAO\_\allowbreak{}INATIVIDADE\_\allowbreak{}MIN}) ou 8 h desde o login (\cod{SESSAO\_\allowbreak{}ABSOLUTA\_\allowbreak{}MIN}) $\rightarrow$ 401. O polling envia \cod{X-\allowbreak{}Ociosidade:\allowbreak{} 1} e não renova a sessão \\
+\textbf{Autorização} & perfil conferido em cada rota (matriz em 05-arquitetura.md §5.5). Recusa $\rightarrow$ \textbf{403} e auditoria. Recurso de outro dono no laboratório $\rightarrow$ 404 (não revela que existe) \\
+\textbf{Idempotência} & escritas aceitam \cod{Idempotency-\allowbreak{}Key} (até 64 caracteres). Repetir a mesma chave devolve a \textbf{mesma tarefa}, sem executar de novo (200). No laboratório, a mesma chave com outro corpo $\rightarrow$ 409 \cod{idempotencia\_\allowbreak{}conflito} \\
+\textbf{Concorrência} & uma operação por serviço de cada vez (trava em processo): outra em andamento $\rightarrow$ \textbf{409} \\
+\textbf{Tarefas} & toda alteração de servidor cria uma tarefa antes de executar: `solicitada $\rightarrow$ em\_\allowbreak{}execucao $\rightarrow$ concluida \\
+\textbf{Timeout} & executor DNS 60 s, DHCP 90 s, serviços até 150 s, gateway por etapa; agente do lab: leitura 10 s, ligar 90 s, parar 120 s, criar/excluir 330 s. Tempo esgotado $\rightarrow$ \textbf{504} com \cod{estado:\allowbreak{} desconhecido}; o sistema reconcilia pelo estado servido (serial do SOA, unidade, VM). \textbf{Consulte a tarefa antes de repetir} \\
+\textbf{Erros} & \cod{\{"error":\allowbreak{} "mensagem"\}} nos módulos da N1/DNS/DHCP; \cod{\{"erro":\allowbreak{} "<codigo>",\allowbreak{} "mensagem":\allowbreak{} ".\allowbreak{}.\allowbreak{}.\allowbreak{}"\}} nos módulos novos (lab, gateway, serviços, usuários). Códigos usados: 400 entrada malformada · 401 · 403 · 404 · 405 · 409 conflito/andamento/cota · 422 validação ou recusa do validador do serviço · 429 limite de login · 502 o serviço ou executor falhou (configuração anterior mantida) · 503 dependência indisponível · 504 tempo esgotado (desconhecido) · 507 capacidade insuficiente (lab) \\
+\textbf{Limites} & login: 5 falhas por usuário ou IP em 10 min $\rightarrow$ 429; corpo JSON do gateway $\le$ 4 KiB; paginação $\le$ 100 (auditoria) ou $\le$ 200 (logs) por página; filtro de log: texto fixo \cod{[A-\allowbreak{}Za-\allowbreak{}z0-\allowbreak{}9 .\allowbreak{}\_\allowbreak{}:\allowbreak{}@/\allowbreak{}=\allowbreak{}-\allowbreak{}]\{0,\allowbreak{}40\}} \\
+\textbf{Cache} & respostas \cod{/\allowbreak{}api/\allowbreak{}*} com \cod{Cache-\allowbreak{}Control:\allowbreak{} no-\allowbreak{}store} \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+\section{Sessão, painel e usuários}
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{4.4cm}>{\raggedright\arraybackslash}p{1.8cm}>{\raggedright\arraybackslash}p{3.8cm}>{\raggedright\arraybackslash}p{4.6cm}@{}}
+\caption{Sessão, painel e usuários}\label{tab:api-2}\\
+\toprule
+\textbf{Método e rota} & \textbf{Perfis} & \textbf{Parâmetros} & \textbf{Respostas} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Método e rota} & \textbf{Perfis} & \textbf{Parâmetros} & \textbf{Respostas} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+\cod{GET /\allowbreak{}login} & público & \cod{?expirada=\allowbreak{}1} mostra aviso & 200 HTML \\
+\cod{POST /\allowbreak{}login} & público & form \cod{username}, \cod{password}, \cod{csrf\_\allowbreak{}token} & 302 $\rightarrow$ \cod{/\allowbreak{}} · 200 ''Credenciais inválidas'' · 400 sem token · 429 \\
+\cod{POST /\allowbreak{}logout} & autenticado & \cod{X-\allowbreak{}CSRF-\allowbreak{}Token} (form do botão Sair) & 302 $\rightarrow$ \cod{/\allowbreak{}login}; sessão revogada no servidor (GET $\rightarrow$ 405) \\
+\cod{GET /\allowbreak{}api/\allowbreak{}sessao} & autenticado & — & 200 \cod{\{usuario,\allowbreak{} perfil,\allowbreak{} csrf,\allowbreak{} inatividade\_\allowbreak{}min,\allowbreak{} absoluta\_\allowbreak{}min,\allowbreak{} expira\_\allowbreak{}inatividade\_\allowbreak{}em,\allowbreak{} expira\_\allowbreak{}absoluta\_\allowbreak{}em\}} \\
+\cod{GET /\allowbreak{}} & autenticado & — & 200 HTML do painel \\
+\cod{GET /\allowbreak{}api/\allowbreak{}metrics} & todos & — & 200 \cod{\{metrics:\allowbreak{} \{cpu,\allowbreak{} mem\_\allowbreak{}used\_\allowbreak{}gb,\allowbreak{} mem\_\allowbreak{}total\_\allowbreak{}gb,\allowbreak{} disk\_\allowbreak{}used\_\allowbreak{}gb,\allowbreak{} disk\_\allowbreak{}total\_\allowbreak{}gb,\allowbreak{} uptime,\allowbreak{} http\_\allowbreak{}latency\_\allowbreak{}ms,\allowbreak{} http\_\allowbreak{}code\},\allowbreak{} services:\allowbreak{} [.\allowbreak{}.\allowbreak{}.\allowbreak{}],\allowbreak{} logs:\allowbreak{} [.\allowbreak{}.\allowbreak{}.\allowbreak{}]\}} (o horário da coleta é mostrado pelo painel) \\
+\cod{GET /\allowbreak{}api/\allowbreak{}usuarios} & Admin & — & 200 \cod{\{itens:\allowbreak{} [\{id,\allowbreak{} usuario,\allowbreak{} perfil,\allowbreak{} ativo\}],\allowbreak{} perfis\}} \\
+\cod{POST /\allowbreak{}api/\allowbreak{}usuarios} & Admin & \cod{\{usuario,\allowbreak{} perfil,\allowbreak{} senha\}} & 201 · 409 nome existente · 422 nome/senha/perfil inválidos \\
+\cod{PUT /\allowbreak{}api/\allowbreak{}usuarios/\allowbreak{}<id>} & Admin & \cod{\{perfil?,\allowbreak{} ativo?\}} & 200 · 404 · 409 \cod{proprio\_\allowbreak{}acesso} / \cod{ultimo\_\allowbreak{}admin} · 422 \\
+\cod{POST /\allowbreak{}api/\allowbreak{}usuarios/\allowbreak{}<id>/\allowbreak{}senha} & Admin & \cod{\{senha\}} & 200 · 404 · 422 \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+\section{Serviços da base, FTP, e-mail e SSH}\label{sec:servicos-base}
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{4.4cm}>{\raggedright\arraybackslash}p{1.8cm}>{\raggedright\arraybackslash}p{3.8cm}>{\raggedright\arraybackslash}p{4.6cm}@{}}
+\caption{Serviços da base, FTP, e-mail e SSH}\label{tab:api-3}\\
+\toprule
+\textbf{Método e rota} & \textbf{Perfis} & \textbf{Parâmetros} & \textbf{Respostas} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Método e rota} & \textbf{Perfis} & \textbf{Parâmetros} & \textbf{Respostas} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+\cod{GET /\allowbreak{}api/\allowbreak{}svc/\allowbreak{}status} e demais \cod{/\allowbreak{}api/\allowbreak{}svc/\allowbreak{}*} & ver api-servicos.md &  &  \\
+\cod{POST /\allowbreak{}api/\allowbreak{}ftp/\allowbreak{}upload} & Admin, Operador & multipart \cod{file} (nome por \cod{secure\_\allowbreak{}filename}) & 200 \cod{\{success,\allowbreak{} integrity\_\allowbreak{}verified,\allowbreak{} .\allowbreak{}.\allowbreak{}.\allowbreak{}hashes do envio e da leitura pelo Apache\}} · 400 · 502 falha no FTP \\
+\cod{GET /\allowbreak{}api/\allowbreak{}ftp/\allowbreak{}files} & todos & — & 200 lista de \cod{/\allowbreak{}srv/\allowbreak{}portal/\allowbreak{}arquivos} via FTP \\
+\cod{GET /\allowbreak{}api/\allowbreak{}ftp/\allowbreak{}download?nome=\allowbreak{}} & todos & nome sem \cod{/\allowbreak{}}, \cod{\textbackslash{}} ou controle & 200 arquivo · 400 · 404 \\
+\cod{GET /\allowbreak{}api/\allowbreak{}ftp/\allowbreak{}verify?nome=\allowbreak{}} & todos & idem & 200 hash pelo FTP e pelo HTTP do Apache \\
+\cod{POST /\allowbreak{}api/\allowbreak{}email/\allowbreak{}send} & Admin, Operador & \cod{\{sender,\allowbreak{} password,\allowbreak{} recipient,\allowbreak{} subject,\allowbreak{} body\}}: a senha da caixa remetente é usada só para gravar a cópia em Enviados (IMAP) e não é guardada nem auditada; em branco, vale a senha \cod{MAIL\_\allowbreak{}PASS\_\allowbreak{}*} da caixa já configurada no servidor (a mesma da leitura) & 200 \cod{\{smtp\_\allowbreak{}sent,\allowbreak{} imap\_\allowbreak{}stored\}} \\
+\cod{GET /\allowbreak{}api/\allowbreak{}mailbox/\allowbreak{}accounts} & Admin, Operador & — & 200 caixas permitidas ao perfil · 403 Leitor. A leitura usa as senhas \cod{MAIL\_\allowbreak{}PASS\_\allowbreak{}*} do \cod{/\allowbreak{}etc/\allowbreak{}console-\allowbreak{}n2.\allowbreak{}env}: caixa sem senha configurada responde 502 \\
+\cod{GET /\allowbreak{}api/\allowbreak{}mailbox/\allowbreak{}messages?account=\allowbreak{}\&folder=\allowbreak{}} & Admin, Operador & caixa da lista do perfil; \cod{INBOX} ou \cod{Sent} & 200 · 403 caixa fora do perfil \\
+\cod{GET /\allowbreak{}api/\allowbreak{}mailbox/\allowbreak{}message?account=\allowbreak{}\&folder=\allowbreak{}\&uid=\allowbreak{}} & Admin, Operador & idem + UID & 200 mensagem como texto (auditado) \\
+\cod{POST /\allowbreak{}api/\allowbreak{}ssh/\allowbreak{}hostname} & Admin & \cod{\{hostname\}} (RFC 1123) & 200 · 400 nome inválido (operação da N1, via \cod{sudo hostnamectl}) \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+\section{DNS (\cod{/\allowbreak{}api/\allowbreak{}dns})}
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{4.4cm}>{\raggedright\arraybackslash}p{1.8cm}>{\raggedright\arraybackslash}p{3.8cm}>{\raggedright\arraybackslash}p{4.6cm}@{}}
+\caption{DNS (\cod{/\allowbreak{}api/\allowbreak{}dns})}\label{tab:api-4}\\
+\toprule
+\textbf{Método e rota} & \textbf{Perfis} & \textbf{Parâmetros} & \textbf{Respostas} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Método e rota} & \textbf{Perfis} & \textbf{Parâmetros} & \textbf{Respostas} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+\cod{GET /\allowbreak{}status} & todos & — & 200 BIND ativo, serial servido $\times$ serial do banco, zonas \\
+\cod{GET /\allowbreak{}records?zona=\allowbreak{}} & todos & \cod{empresa.\allowbreak{}test} (padrão) ou \cod{100.\allowbreak{}168.\allowbreak{}192.\allowbreak{}in-\allowbreak{}addr.\allowbreak{}arpa} & 200 lista · 404 zona não gerenciada \\
+\cod{POST /\allowbreak{}records} & Admin, Operador & `\{zona?, nome, tipo: A & AAAA \\
+\cod{PUT /\allowbreak{}records/\allowbreak{}<id>} & Admin, Operador & mesmos campos & 200 · 403 registro protegido (\cod{ns1}) · 404 · 409 · 422 · 502 · 504 \\
+\cod{DELETE /\allowbreak{}records/\allowbreak{}<id>} & Admin, Operador & — & 200 · 403 protegido · 404 · 409 · 502 · 504 \\
+\cod{GET /\allowbreak{}versions?zona=\allowbreak{}} & todos & — & 200 versões (número, serial, autor, nota, data) \\
+\cod{POST /\allowbreak{}restore} & Admin & \cod{\{zona?,\allowbreak{} versao\}} & 200 nova versão · 404 versão · 422 · 502 · 504 \\
+\cod{GET /\allowbreak{}query?nome=\allowbreak{}\&tipo=\allowbreak{}} & todos & nome DNS válido, tipo da lista & 200 resposta do BIND (consulta feita pelo servidor) · 422 \\
+\cod{GET /\allowbreak{}tasks}, \cod{GET /\allowbreak{}tasks/\allowbreak{}<id>} & Admin, Operador & — & 200 · 404 \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+\section{DHCP (\cod{/\allowbreak{}api/\allowbreak{}dhcp})}
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{4.4cm}>{\raggedright\arraybackslash}p{1.8cm}>{\raggedright\arraybackslash}p{3.8cm}>{\raggedright\arraybackslash}p{4.6cm}@{}}
+\caption{DHCP (\cod{/\allowbreak{}api/\allowbreak{}dhcp})}\label{tab:api-5}\\
+\toprule
+\textbf{Método e rota} & \textbf{Perfis} & \textbf{Parâmetros} & \textbf{Respostas} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Método e rota} & \textbf{Perfis} & \textbf{Parâmetros} & \textbf{Respostas} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+\cod{GET /\allowbreak{}status} & todos & — & 200 Kea ativo, interface, sub-rede, faixa, versão aplicada \\
+\cod{GET /\allowbreak{}leases} & todos & — & 200 concessões ativas (IP, MAC, nome, expira) lidas do CSV do Kea \\
+\cod{GET /\allowbreak{}reservations} & todos & — & 200 lista \\
+\cod{POST /\allowbreak{}reservations} & Admin, Operador & \cod{\{mac,\allowbreak{} ip,\allowbreak{} hostname?\}} & 201 · 200 idempotente · 409 MAC/IP repetido, conflito com concessão ativa de outro cliente, andamento · 422 MAC inválido, IP fora da sub-rede, na faixa .100–.150 ou na infraestrutura (.10) · 502 · 504 \\
+\cod{PUT /\allowbreak{}reservations/\allowbreak{}<id>} & Admin, Operador & mesmos campos & 200 · 404 · 409 · 422 · 502 · 504 \\
+\cod{DELETE /\allowbreak{}reservations/\allowbreak{}<id>} & Admin, Operador & — & 200 · 404 · 409 · 502 · 504 (a concessão ativa continua até expirar) \\
+\cod{GET /\allowbreak{}config} & todos & — & 200 configuração aplicada (JSON do Kea) \\
+\cod{GET /\allowbreak{}versions} · \cod{POST /\allowbreak{}restore \{versao\}} & todos · Admin & — & 200 · 404 · 422 · 502 · 504 \\
+\cod{GET /\allowbreak{}logs?pagina=\allowbreak{}\&por\_\allowbreak{}pagina=\allowbreak{}\&filtro=\allowbreak{}} & todos & paginação e filtro de texto fixo & 200 linhas do log do Kea · 400 \\
+\cod{GET /\allowbreak{}tasks}, \cod{GET /\allowbreak{}tasks/\allowbreak{}<id>} & Admin, Operador & — & 200 · 404 \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+\section{Laboratório (\cod{/\allowbreak{}api/\allowbreak{}lab}) e agente do host}
+Contrato completo, estados e exemplos em lab-backend.md §3–§5. Resumo: \cod{GET /\allowbreak{}status|\allowbreak{}catalog|\allowbreak{}capacity|\allowbreak{}instances|\allowbreak{}instances/\allowbreak{}<id>|\allowbreak{}instances/\allowbreak{}<id>/\allowbreak{}connection|\allowbreak{}tasks}, \cod{POST /\allowbreak{}instances} (202, \cod{Idempotency-\allowbreak{}Key}), \cod{POST /\allowbreak{}instances/\allowbreak{}<id>/\allowbreak{}start|\allowbreak{}stop|\allowbreak{}password}, \cod{DELETE /\allowbreak{}instances/\allowbreak{}<id>}, Admin: \cod{GET /\allowbreak{}quotas}, \cod{PUT /\allowbreak{}quotas/\allowbreak{}<uid>}, \cod{PUT /\allowbreak{}capacity}, \cod{POST /\allowbreak{}reconcile}, \cod{DELETE /\allowbreak{}orphans/\allowbreak{}<nome>}. Códigos próprios: 409 \cod{cota\_\allowbreak{}excedida}/\cod{estado\_\allowbreak{}invalido}/\cod{nao\_\allowbreak{}disponivel}, 502 \cod{agente\_\allowbreak{}falhou}, 503 \cod{agente\_\allowbreak{}indisponivel}, 504 \cod{agente\_\allowbreak{}timeout}, 507 \cod{capacidade\_\allowbreak{}insuficiente}.
+
+\textbf{Contrato remoto console $\rightarrow$ agente} (\cod{http:\allowbreak{}/\allowbreak{}/\allowbreak{}192.\allowbreak{}168.\allowbreak{}56.\allowbreak{}1:\allowbreak{}8765}, \cod{Authorization:\allowbreak{} Bearer <token>}, só o Debian): \cod{GET /\allowbreak{}health} (sem token), \cod{GET /\allowbreak{}host/\allowbreak{}metrics}, \cod{GET /\allowbreak{}images}, \cod{GET /\allowbreak{}instances}, \cod{GET /\allowbreak{}instances/\allowbreak{}\{nome\}}, \cod{POST /\allowbreak{}instances} (\cod{Idempotency-\allowbreak{}Key}; clone vinculado do snapshot), \cod{POST /\allowbreak{}instances/\allowbreak{}\{nome\}/\allowbreak{}start|\allowbreak{}stop}, \cod{DELETE /\allowbreak{}instances/\allowbreak{}\{nome\}}. Nomes só \cod{lab-\allowbreak{}[a-\allowbreak{}z0-\allowbreak{}9-\allowbreak{}]}; erros \cod{\{"erro",\allowbreak{}"mensagem"\}}; 401 token, 403 cliente fora da lista, 409 em uso, 507 sem RAM/disco no host. Todas as chamadas a \cod{VBoxManage.\allowbreak{}exe} usam lista de argumentos, sem shell.
+
+\section{Gateway}
+\textbf{Gestão pelo console} (\cod{/\allowbreak{}api/\allowbreak{}gw}): \cod{GET /\allowbreak{}status|\allowbreak{}metrics|\allowbreak{}routes|\allowbreak{}plans|\allowbreak{}settings|\allowbreak{}versions|\allowbreak{}logs|\allowbreak{}tasks} (todos); \cod{GET|\allowbreak{}POST /\allowbreak{}consumers}, \cod{DELETE /\allowbreak{}consumers/\allowbreak{}<id>}, \cod{POST /\allowbreak{}inventario} (Admin, Operador); \cod{PUT /\allowbreak{}plans/\allowbreak{}<nome>}, \cod{PUT /\allowbreak{}settings}, \cod{POST /\allowbreak{}apply}, \cod{POST /\allowbreak{}restore} (Admin). Erros \cod{\{"erro",\allowbreak{}"mensagem"\}}.
+
+\textbf{API pública} nas réplicas \cod{https:\allowbreak{}/\allowbreak{}/\allowbreak{}<IP>:\allowbreak{}8443} e \cod{:\allowbreak{}8444}: \cod{GET /\allowbreak{}gw/\allowbreak{}health}, \cod{GET /\allowbreak{}gw/\allowbreak{}ca.\allowbreak{}crt} (sem chave); \cod{GET /\allowbreak{}v1/\allowbreak{}eco?atraso\_\allowbreak{}ms=\allowbreak{}0.\allowbreak{}.\allowbreak{}200}, \cod{GET /\allowbreak{}v1/\allowbreak{}servicos}, \cod{GET /\allowbreak{}v1/\allowbreak{}inventario/\allowbreak{}dns|\allowbreak{}dhcp} com cabeçalho \cod{X-\allowbreak{}Api-\allowbreak{}Key}. Respostas: 401 chave inválida, \textbf{429} com \cod{Retry-\allowbreak{}After} acima da cota, 503 \cod{controlador\_\allowbreak{}indisponivel} (política \cod{fechado}), 404/405 JSON. Cabeçalhos de resposta \cod{X-\allowbreak{}Request-\allowbreak{}Id}, \cod{X-\allowbreak{}Gw-\allowbreak{}Replica}, \cod{X-\allowbreak{}Gw-\allowbreak{}Modo} (\cod{normal}/\cod{degradado}).
+
+\section{Auditoria}
+{\scriptsize
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{4.4cm}>{\raggedright\arraybackslash}p{1.8cm}>{\raggedright\arraybackslash}p{3.8cm}>{\raggedright\arraybackslash}p{4.6cm}@{}}
+\caption{Auditoria}\label{tab:api-6}\\
+\toprule
+\textbf{Método e rota} & \textbf{Perfis} & \textbf{Parâmetros} & \textbf{Respostas} \\
+\midrule\endfirsthead
+\toprule
+\textbf{Método e rota} & \textbf{Perfis} & \textbf{Parâmetros} & \textbf{Respostas} \\
+\midrule\endhead
+\bottomrule\endlastfoot
+\cod{GET /\allowbreak{}api/\allowbreak{}audit} & Admin (todos), Operador (só os próprios) & \cod{pagina}, \cod{por\_\allowbreak{}pagina} (1–100), \cod{usuario} (Admin), \cod{acao}, \cod{resultado}, \cod{desde}, \cod{ate} (ISO 8601) & 200 \cod{\{eventos,\allowbreak{} total,\allowbreak{} pagina\}} · 400 parâmetro inválido · 403 Leitor \\
+\end{longtable}}
+\vspace{-0.6em}{\footnotesize Fonte: elaborado pelo autor.\par}
+\section{Exemplo completo (criar registro DNS)}
+\begin{lstlisting}
+POST /api/dns/records HTTP/1.1
+Host: 192.168.56.10
+Origin: https://192.168.56.10
+Cookie: session=...
+X-CSRF-Token: 6f1c...
+Idempotency-Key: dns-lab01-20261207
+Content-Type: application/json
+
+{"nome": "lab01", "tipo": "A", "valor": "192.168.100.60", "ttl": 300}
+\end{lstlisting}
+\begin{lstlisting}
+HTTP/1.1 201 Created
+{"tarefa": 36, "estado": "concluida", "mensagem": "Zona aplicada e confirmada pelo BIND.", "serial": 2026120701}
+\end{lstlisting}
+Repetir o mesmo pedido com a mesma \cod{Idempotency-\allowbreak{}Key} $\rightarrow$ \cod{200} com a mesma tarefa 36, sem nova aplicação.

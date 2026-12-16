@@ -1,0 +1,119 @@
+% =====================================================================
+% Console N2 - Documentação do laboratório e do projeto final N2
+% IFCE Campus Acopiara - Bacharelado em Engenharia de Software
+% Classe abnTeX2 com capa no padrão IFCE. Compilar: latexmk -pdf main.tex
+% (no Overleaf: compilador pdfLaTeX). Para usar o modelo oficial IFCETeX2,
+% basta copiar a pasta capitulos/ e o referencias.bib para o modelo.
+% =====================================================================
+\documentclass[12pt,openany,oneside,a4paper,english,brazil]{abntex2}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\IfFileExists{newtxtext.sty}{\usepackage{newtxtext,newtxmath}}{\usepackage{lmodern}\usepackage{tgtermes}} % Times, como no padrão do IFCE
+\usepackage{indentfirst}
+\usepackage{graphicx}
+\usepackage{booktabs,longtable,tabularx,array}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{microtype}
+\usepackage{amssymb}
+\DeclareUnicodeCharacter{2192}{\ensuremath{\rightarrow}}
+\DeclareUnicodeCharacter{2248}{\ensuremath{\approx}}
+\DeclareUnicodeCharacter{21C4}{\ensuremath{\rightleftarrows}}
+\DeclareUnicodeCharacter{2212}{\ensuremath{-}}
+\DeclareUnicodeCharacter{2022}{\textbullet}
+\usepackage[alf]{abntex2cite}
+
+\lstset{basicstyle=\ttfamily\footnotesize,breaklines=true,frame=single,
+  columns=fullflexible,keepspaces=true,showstringspaces=false,
+  literate={á}{{\'a}}1 {à}{{\`a}}1 {ã}{{\~a}}1 {â}{{\^a}}1 {é}{{\'e}}1 {ê}{{\^e}}1
+           {í}{{\'i}}1 {ó}{{\'o}}1 {ô}{{\^o}}1 {õ}{{\~o}}1 {ú}{{\'u}}1 {ç}{{\c c}}1}
+\setlength{\emergencystretch}{2em}
+\newcommand{\cod}[1]{\texttt{#1}}
+% Marca visível do que ainda falta preencher (remover antes da entrega)
+\newcommand{\pendente}[1]{\textcolor{red}{[A preencher: #1]}}
+
+% ---- Dados do trabalho ----
+\newcommand{\instituicaoA}{INSTITUTO FEDERAL DE EDUCAÇÃO, CIÊNCIA E TECNOLOGIA DO CEARÁ}
+\newcommand{\instituicaoB}{IFCE \textit{CAMPUS} ACOPIARA}
+\newcommand{\curso}{BACHARELADO EM ENGENHARIA DE SOFTWARE}
+\newcommand{\disciplina}{REDES DE COMPUTADORES II}
+\newcommand{\professor}{DR. MATIAS ROMÁRIO PINHEIRO DOS SANTOS}
+\titulo{Console N2: console integrado e serviços de rede}
+\autor{Pedro Saulo Gonçalves Bezerra}
+\local{Acopiara -- CE}
+\data{Dezembro de 2026}
+
+\definecolor{azul}{RGB}{0,70,140}
+\makeatletter
+\hypersetup{pdftitle={\@title},pdfauthor={\@author},
+  colorlinks=true,linkcolor=black,citecolor=azul,urlcolor=azul}
+\makeatother
+\setlength{\LTcapwidth}{\textwidth}
+
+\begin{document}
+\selectlanguage{brazil}
+\frenchspacing
+
+% ===================== CAPA (padrão IFCE) =====================
+\begin{capa}
+\centering\bfseries
+\IfFileExists{figuras/logo-ifce.png}{\includegraphics[height=2.2cm]{figuras/logo-ifce.png}\par\vspace{0.4cm}}{}
+\instituicaoA\par \instituicaoB\par \curso\par
+\vfill
+PEDRO SAULO GONÇALVES BEZERRA\par
+\vfill
+CONSOLE N2\par
+CONSOLE INTEGRADO E SERVIÇOS DE REDE\par
+DOCUMENTAÇÃO DO LABORATÓRIO E DO PROJETO FINAL N2,\par
+DO AMBIENTE VIRTUAL DA N1 À ENTREGA FINAL\par
+\vfill
+DISCIPLINA: \disciplina\par
+PROFESSOR: \professor\par
+\vfill
+ACOPIARA -- CE\par
+DEZEMBRO DE 2026
+\end{capa}
+
+\input{capitulos/00-resumo}
+
+\pdfbookmark[0]{\contentsname}{toc}
+\tableofcontents*
+\cleardoublepage
+\pdfbookmark[0]{\listfigurename}{lof}
+\listoffigures*
+\cleardoublepage
+\pdfbookmark[0]{\listtablename}{lot}
+\listoftables*
+\cleardoublepage
+\input{capitulos/00-siglas}
+
+% ===================== ELEMENTOS TEXTUAIS =====================
+\textual
+\input{capitulos/01-introducao}
+\input{capitulos/02-fundamentacao}
+\input{capitulos/03-evolucao}
+\input{capitulos/04-n1-infraestrutura}
+\input{capitulos/05-n1-servicos}
+\input{capitulos/06-n2-parte1}
+\input{capitulos/07-requisitos}
+\input{capitulos/08-casos-de-uso}
+\input{capitulos/09-infraestrutura}
+\input{capitulos/10-arquitetura}
+\input{capitulos/11-interfaces}
+\input{capitulos/12-seguranca}
+\input{capitulos/13-dns-dhcp}
+\input{capitulos/14-laboratorio}
+\input{capitulos/15-gateway}
+\input{capitulos/16-adrs}
+\input{capitulos/17-implantacao}
+\input{capitulos/18-manual}
+\input{capitulos/19-testes}
+\input{capitulos/20-guia-rapido}
+\input{capitulos/21-apresentacao}
+\input{capitulos/22-conclusao}
+
+% ===================== ELEMENTOS PÓS-TEXTUAIS =====================
+\postextual
+\bibliography{referencias}
+\end{document}

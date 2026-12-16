@@ -1,0 +1,375 @@
+\chapter{Decisões arquiteturais}\label{cap:adrs}
+
+As decisões relevantes foram registradas como ADRs, com contexto, alternativas, escolha,
+justificativa e consequências~\cite{nygard-adr}. As seis ADRs gerais cobrem a
+comunicação remota, o DNS e o DHCP, o provisionamento de VMs, a pilha tecnológica, o
+executor privilegiado e o serviço exclusivo, como pede o enunciado. As ADRs do gateway
+(GW-01 a GW-07) registram as decisões internas do serviço exclusivo, e as do laboratório
+(L1 a L10) estão resumidas no \autoref{cap:laboratorio}.
+
+\section{ADR-01: Executores root restritos via sudoers de comando único}
+\begin{itemize}
+\item Status: aceita · Data: 30/11/2026 (revista em 07/12/2026) · Commits: \cod{ea835df}, \cod{1528da9}, \cod{ce0c864}, \cod{2dc886e}, \cod{8d61bfd}
+\end{itemize}
+\textbf{Contexto.} O console precisa mudar zonas do BIND, a configuração do Kea, o nginx do gateway e serviços do systemd, tudo arquivos e ações de root. O enunciado proíbe rodar a aplicação como root, \cod{sudo} irrestrito e campo livre que execute comando. A aplicação é web e recebe dados de usuários.
+
+\textbf{Alternativas.}
+
+\begin{enumerate}
+\item Rodar o Flask como root: simples, mas qualquer falha na aplicação vira controle total do servidor.
+\item Agente SSH (o console conecta por SSH como root e roda comandos): exige chave de root, mantém o shell como interface e depende do próprio SSH, que também é um serviço gerenciado.
+\item Dar ao usuário técnico grupos e permissões de escrita em \cod{/\allowbreak{}etc/\allowbreak{}bind}, \cod{/\allowbreak{}etc/\allowbreak{}kea} etc.: espalha privilégio e não valida nada antes de aplicar.
+\item \textbf{Executores pequenos, um por domínio, chamados por \cod{sudo -\allowbreak{}n} com uma linha por executor no sudoers.}
+\end{enumerate}
+\textbf{Escolha.} Opção 4. Executores em \cod{/\allowbreak{}usr/\allowbreak{}local/\allowbreak{}sbin}: \cod{console-\allowbreak{}dns-\allowbreak{}apply}, \cod{console-\allowbreak{}dhcp-\allowbreak{}apply}, \cod{console-\allowbreak{}dhcp-\allowbreak{}read}, \cod{console-\allowbreak{}gw-\allowbreak{}apply}, \cod{console-\allowbreak{}gw-\allowbreak{}read}, \cod{console-\allowbreak{}gw-\allowbreak{}chaves}, \cod{console-\allowbreak{}svc}. O Flask roda como \cod{consolesvc} (sem shell) e grava propostas no staging (\cod{/\allowbreak{}var/\allowbreak{}lib/\allowbreak{}console-\allowbreak{}n2/\allowbreak{}staging}, consolesvc 750).
+
+\textbf{Justificativa.}
+
+\begin{itemize}
+\item Cada executor revalida tudo por lista permitida (zonas, interface, serviços, ações, faixas numéricas), lê o staging sem seguir links, valida com a ferramenta do próprio serviço (\cod{named-\allowbreak{}checkzone}, \cod{kea-\allowbreak{}dhcp4 -\allowbreak{}t} como \cod{\_\allowbreak{}kea}, \cod{nginx -\allowbreak{}t}, \cod{sshd -\allowbreak{}t}, \cod{postfix check}, \cod{doveconf -\allowbreak{}n}), faz backup, aplica, confere o resultado e reverte sozinho se falhar.
+\item Nenhum texto do usuário chega a um shell: \cod{subprocess.\allowbreak{}run([.\allowbreak{}.\allowbreak{}.\allowbreak{}])} com lista de argumentos; o Python dos executores roda com \cod{-\allowbreak{}I}.
+\item O sudoers fica auditável numa leitura: \cod{sudo -\allowbreak{}l -\allowbreak{}U consolesvc} mostra exatamente o que a aplicação pode fazer.
+\item Controlar o SSH pelo executor local não depende do canal SSH (requisito 5.3).
+\end{itemize}
+\textbf{Consequências.}
+
+\begin{itemize}
+\item (+) Uma falha no Flask dá, no máximo, o poder de pedir as operações permitidas, que ainda passam por validação.
+\item (+) O mesmo molde (tarefa $\rightarrow$ staging $\rightarrow$ executor $\rightarrow$ confirmação $\rightarrow$ versão) serviu para DNS, DHCP, gateway e serviços.
+\item ($-$) Cada domínio novo exige um executor e uma linha no sudoers, instalados como root (scripts \cod{instalar\_\allowbreak{}*\_\allowbreak{}root.\allowbreak{}sh}).
+\item ($-$) Resta \cod{hostnamectl set-\allowbreak{}hostname *} herdado da N1 (com validação RFC 1123 no backend); candidato a virar operação do \cod{console-\allowbreak{}svc}.
+\end{itemize}
+\section{ADR-02: DNS e DHCP com banco como fonte, configuração gerada inteira e versões com snapshot}
+\begin{itemize}
+\item Status: aceita · Data: 30/11/2026 · Commits: \cod{dd897b1}, \cod{ce0c864}
+\end{itemize}
+\textbf{Contexto.} Registros DNS e reservas DHCP mudam com frequência e por mais de uma pessoa. Uma zona ou um \cod{kea-\allowbreak{}dhcp4.\allowbreak{}conf} inválido derruba a resolução ou a distribuição de endereços da rede \cod{lab} inteira. O enunciado pede validação, restauração e que configuração inválida nunca substitua a válida.
+
+\textbf{Alternativas.}
+
+\begin{enumerate}
+\item Editar o arquivo em produção linha a linha (inserir/apagar o registro no texto da zona).
+\item Atualização dinâmica: \cod{nsupdate} (DDNS) no BIND e \cod{kea-\allowbreak{}ctrl-\allowbreak{}agent}/hooks de reservas no Kea.
+\item \textbf{Banco como fonte: o console guarda registros e reservas, gera o arquivo inteiro a cada mudança, valida, aplica e guarda o arquivo aplicado como versão.}
+\end{enumerate}
+\textbf{Escolha.} Opção 3, para os dois serviços. O banco só muda \textbf{depois} de o serviço confirmar (SOA servido com o serial novo; log \cod{DHCP4\_\allowbreak{}CONFIG\_\allowbreak{}COMPLETE} + \cod{DHCP4\_\allowbreak{}STARTED} + soquete :67). Cada aplicação gera uma linha em \cod{config\_\allowbreak{}version} com o conteúdo e o snapshot dos registros. Restaurar = aplicar o snapshot antigo pelo mesmo caminho, criando versão nova.
+
+\textbf{Justificativa.}
+
+\begin{itemize}
+\item Gerar inteiro evita estados intermediários e edição frágil de texto; a validação vê o arquivo exato que vai rodar.
+\item DDNS deixaria a zona com journal (\cod{.\allowbreak{}jnl}) e conteúdo que não está em nenhum arquivo legível; o hook de reservas do Kea (\cod{host\_\allowbreak{}cmds}) não está no pacote do Debian e exigiria banco de reservas separado.
+\item Restaurar pelo mesmo caminho testa a versão antiga com o validador atual e mantém o histórico linear.
+\item Concessões \textbf{não} entram no banco: são do Kea e são só lidas (reserva $\neq$ concessão).
+\end{itemize}
+\textbf{Consequências.}
+
+\begin{itemize}
+\item (+) Arquivo servido = última versão aplicada; diferença entre versões é legível.
+\item (+) Falha no meio: o arquivo antigo continua servido e o banco não muda; tempo esgotado vira \cod{desconhecido} e reconcilia pelo serial.
+\item ($-$) Cada mudança recarrega a zona ou reinicia o Kea (≈ 1–3 s). Aceitável no volume do laboratório.
+\item ($-$) Mudança manual direta no arquivo é sobrescrita na próxima aplicação pelo console; o manual operacional manda alterar só pelo painel.
+\item ($-$) Validar o Kea como root falha por causa do AppArmor e das permissões de \cod{/\allowbreak{}etc/\allowbreak{}kea} (\cod{\_\allowbreak{}kea:\allowbreak{}\_\allowbreak{}kea 750}); por isso a validação roda como \cod{\_\allowbreak{}kea} (\cod{runuser -\allowbreak{}u \_\allowbreak{}kea -\allowbreak{}-\allowbreak{} kea-\allowbreak{}dhcp4 -\allowbreak{}t}).
+\end{itemize}
+\section{ADR-03: Comunicação remota com o hipervisor por agente HTTP com token na rede host-only}
+\begin{itemize}
+\item Status: aceita · Data: 04/12/2026 · Commits: \cod{7587caa}, \cod{7a445b2}
+\end{itemize}
+\textbf{Contexto.} O laboratório cria VMs no VirtualBox do host Windows, mas o console roda dentro da VM Debian. O enunciado exige agente no host que não aceite shell livre, autenticação e rede de administração restrita.
+
+\textbf{Alternativas.}
+
+\begin{enumerate}
+\item SSH do Debian para o Windows (OpenSSH Server) executando \cod{VBoxManage}: o canal é um shell; montar a linha de comando com dados do usuário é injeção esperando para acontecer.
+\item API web nativa do VirtualBox (\cod{vboxwebsrv}, SOAP): expõe a API inteira do hipervisor, inclusive apagar qualquer VM; autenticação fraca por padrão.
+\item \textbf{Agente próprio (Python + FastAPI) no Windows com poucas rotas fixas, token Bearer, só na interface host-only.}
+\end{enumerate}
+\textbf{Escolha.} Opção 3: \cod{lab-\allowbreak{}agent} em \cod{192.\allowbreak{}168.\allowbreak{}56.\allowbreak{}1:\allowbreak{}8765}, rodando como o usuário dono das VMs (\cod{pedro}, sem administrador). Rotas: saúde, métricas do host, imagens, listar/ver/criar/ligar/desligar/excluir instâncias. Cada rota chama \cod{VBoxManage.\allowbreak{}exe} com lista fixa de argumentos e só aceita nomes \cod{lab-\allowbreak{}[a-\allowbreak{}z0-\allowbreak{}9-\allowbreak{}]}.
+
+\textbf{Justificativa.}
+
+\begin{itemize}
+\item Superfície mínima: não existe rota genérica; a base \cod{BASE-\allowbreak{}LINUX-\allowbreak{}v1} e as VMs \cod{Debian}/\cod{Ubuntu} não podem ser tocadas (prefixo obrigatório).
+\item Três barreiras: firewall do Windows só para 192.168.56.10, lista \cod{allowed\_\allowbreak{}clients} no agente e token de 256 bits (\cod{C:\allowbreak{}\textbackslash{}lab-\allowbreak{}agent\textbackslash{}data\textbackslash{}token.\allowbreak{}txt} no Windows e \cod{LAB\_\allowbreak{}AGENT\_\allowbreak{}TOKEN} em \cod{/\allowbreak{}etc/\allowbreak{}console-\allowbreak{}n2.\allowbreak{}env} no Debian, ambos fora do Git).
+\item O agente também reserva recursos do host (RAM livre mínima, disco mínimo, \cod{max\_\allowbreak{}instances}) e recusa com 507 antes de clonar.
+\item \cod{Idempotency-\allowbreak{}Key} na criação e trava por nome tornam a repetição segura.
+\end{itemize}
+\textbf{Consequências.}
+
+\begin{itemize}
+\item (+) Testável com VBoxManage simulado (35 testes) e por aceitação real (T-VDI-01 18/18).
+\item ($-$) HTTP sem TLS: aceito porque a rede host-only só tem o Windows e o Debian; o agente suporta \cod{ssl\_\allowbreak{}certfile}/\cod{ssl\_\allowbreak{}keyfile} se for preciso.
+\item ($-$) O agente roda em primeiro plano (\cod{run.\allowbreak{}ps1}); se a janela fechar, o painel mostra ''agente inacessível'' e nada muda de estado até ele voltar.
+\end{itemize}
+\section{ADR-04: Provisionamento por clone vinculado de snapshot e prontidão verificada}
+\begin{itemize}
+\item Status: aceita · Data: 05/12/2026 · Commits: \cod{7587caa}, \cod{7a445b2} · Ver também ADR-L1 a L5 em \cod{docs/\allowbreak{}laboratorio-\allowbreak{}virtual.\allowbreak{}md}
+\end{itemize}
+\textbf{Contexto.} Cada pedido precisa virar uma VM nova, com identidade própria, em poucos minutos, num host com \textasciitilde{}77 GB livres e 15,7 GB de RAM. ''VM ligada'' no VirtualBox chega cerca de 80 s antes de o desktop estar pronto.
+
+\textbf{Alternativas.}
+
+\begin{enumerate}
+\item Clone completo da imagem (\cod{clonevm -\allowbreak{}-\allowbreak{}mode all}): 20 GB e minutos de cópia por instância.
+\item Instalação desatendida a cada pedido (\cod{VBoxManage unattended}): 10–20 min por instância.
+\item \textbf{Clone vinculado (\cod{clonevm -\allowbreak{}-\allowbreak{}snapshot base-\allowbreak{}v4 -\allowbreak{}-\allowbreak{}options link}) de uma imagem-base desligada e versionada, personalizado no primeiro boot.}
+\end{enumerate}
+\textbf{Escolha.} Opção 3. A imagem \cod{BASE-\allowbreak{}LINUX-\allowbreak{}v1@base-\allowbreak{}v4} (Ubuntu Server 24.04 + Xfce + xrdp) tem receita em \cod{infra/\allowbreak{}lab-\allowbreak{}base/\allowbreak{}} e cadeia de discos com SHA-256 em \cod{BASE-\allowbreak{}LINUX-\allowbreak{}v4.\allowbreak{}versao.\allowbreak{}txt}. O clone ganha MAC novo, entra na rede \cod{lab}, recebe IP do Kea e é personalizado por SSH com chave dedicada (\cod{sudo lab-\allowbreak{}personalize <nome>}: hostname, senha nova pelo stdin e chaves de host novas; o \cod{machine-\allowbreak{}id} é zerado na base e gerado no 1º boot de cada clone). Só é \cod{disponivel} com concessão ativa do Kea para o MAC \textbf{e} duas conexões TCP seguidas à 3389.
+
+\textbf{Justificativa.}
+
+\begin{itemize}
+\item O clone vinculado fica pronto em cerca de 3 s e ocupa só o diferencial.
+\item A imagem versionada é o catálogo: nova versão = novo snapshot + nova linha em \cod{lab\_\allowbreak{}image}; as instâncias antigas continuam presas ao snapshot antigo.
+\item A prontidão verificada evita entregar dados de conexão de um desktop que ainda não existe (T-VDI-02: 88 s do pedido ao desktop pronto).
+\end{itemize}
+\textbf{Consequências.}
+
+\begin{itemize}
+\item (+) Rápido, barato em disco, reproduzível pela receita.
+\item ($-$) A base não pode ser apagada nem ter o snapshot removido enquanto houver clones (o agente confere \cod{snapshot\_\allowbreak{}presente}).
+\item ($-$) A chave de host do clone é aceita na primeira conexão (\cod{accept-\allowbreak{}new}, um \cod{known\_\allowbreak{}hosts} por instância); risco aceito numa rede interna sem saída (ADR-L5).
+\end{itemize}
+\section{ADR-05: Pilha Flask + SQLite + nginx}
+\begin{itemize}
+\item Status: aceita · Data: 24/11/2026 (base), revista em 06/12/2026 (HTTPS) · Commits: \cod{f105f8b}, \cod{7bb0c3c}
+\end{itemize}
+\textbf{Contexto.} O enunciado pede escolhas de linguagem, framework e banco justificadas. A base da N1 já existia em Flask. A VM Debian tem 2 vCPU e 2,5 GB, e roda também DNS, DHCP, e-mail, FTP e o gateway. As VMs da rede \cod{lab} não têm Internet.
+
+\textbf{Alternativas.}
+
+\begin{itemize}
+\item Linguagem/framework: Node.js + Express; Django; \textbf{Python + Flask}.
+\item Banco: PostgreSQL/MariaDB; \textbf{SQLite}.
+\item Servidor web na frente: Apache (já instalado, serve o site); \textbf{nginx} (já usado pelo gateway).
+\end{itemize}
+\textbf{Escolha.} Python 3.13 + Flask 3.1 (Flask-Login, Flask-SQLAlchemy/SQLAlchemy 2.1), SQLite em \cod{/\allowbreak{}var/\allowbreak{}lib/\allowbreak{}console-\allowbreak{}n2/\allowbreak{}data/\allowbreak{}console.\allowbreak{}db}, nginx 1.26 na porta 443 como proxy TLS. Dependências fixadas em \cod{requirements.\allowbreak{}txt}.
+
+\textbf{Justificativa.}
+
+\begin{itemize}
+\item Python tem na biblioteca padrão \cod{ftplib}, \cod{smtplib}, \cod{imaplib}, \cod{subprocess} com lista de argumentos e \cod{ipaddress}; paramiko cobre SSH. Isso reduz dependências numa VM sem Internet.
+\item Flask é pequeno e explícito: cada rota mostra o decorador de perfil; Django traria admin, ORM e migrações próprias que o projeto não usa.
+\item SQLite não exige outro serviço nem senha, cabe na VM e aguenta o volume (≈ 3,6 mil eventos de auditoria em 1,6 MB). Gatilhos dão a imutabilidade da auditoria.
+\item nginx já estava no projeto (réplicas do gateway) com o certificado da CA cobrindo os 2 IPs; o painel foi para trás dele sem novo software.
+\end{itemize}
+\textbf{Consequências.}
+
+\begin{itemize}
+\item (+) Instalação curta (\cod{python3 -\allowbreak{}m venv} + \cod{pip install -\allowbreak{}r requirements.\allowbreak{}txt}), um arquivo de banco para backup.
+\item ($-$) SQLite serializa escritas: a admissão do laboratório usa trava em processo + \cod{flock} + uma transação (não há \cod{SELECT .\allowbreak{}.\allowbreak{}.\allowbreak{} FOR UPDATE}).
+\item ($-$) O Flask roda com o servidor embutido atrás do nginx, com threads. Adequado ao laboratório; produção pediria gunicorn/uwsgi (limitação L2).
+\item ($-$) Sem Alembic: migrações aditivas na subida (06-modelo-de-dados.md §6.4).
+\end{itemize}
+\section{ADR-06: Serviço exclusivo: Gateway de APIs com autenticação e cota global entre réplicas}
+\begin{itemize}
+\item Status: aceita (validada pelo Prof. Matias) · Data: 06/12/2026 · Commits: \cod{d6e470e}, \cod{2ddebac}, \cod{2dc886e}, \cod{7bb0c3c}
+\end{itemize}
+\textbf{Contexto.} O incremento 4 pede um serviço de rede exclusivo na turma, com utilidade empresarial, hipótese de desempenho, carga controlada, métricas e limites. Candidatos considerados: chrony (NTP), rsyslog central, Squid, e o item 12 da lista: *''Autenticação e cotas globais entre réplicas; demonstrar limite compartilhado e comportamento na falha do controlador''*.
+
+\textbf{Alternativas.}
+
+\begin{enumerate}
+\item chrony ou rsyslog central: úteis, mas com pouca coisa a medir além de disponibilidade.
+\item Squid: cache web exige Internet, que a rede \cod{lab} não tem.
+\item \textbf{Gateway de APIs com 2 réplicas, controlador de cota global e modo degradado (item 12).}
+\end{enumerate}
+\textbf{Escolha.} Opção 3. Duas réplicas nginx (\cod{gw-\allowbreak{}a} :8443, \cod{gw-\allowbreak{}b} :8444), controlador Python (\cod{console-\allowbreak{}gw-\allowbreak{}ctl}, 127.0.0.1:9200) com balde global por cliente e cota diária persistida, API de serviços em 2 instâncias, gestão pelo console com versões imutáveis. Decisões internas em \cod{ADR-\allowbreak{}GW-\allowbreak{}01} a \cod{ADR-\allowbreak{}GW-\allowbreak{}07}.
+
+\textbf{Justificativa (utilidade empresarial).} Empresas expõem APIs internas (inventário, estado de serviços) a vários sistemas. Um gateway centraliza chaves, revogação e limites por cliente. Com mais de uma réplica, o limite precisa ser global, senão cada réplica deixa passar o limite inteiro. Também é preciso decidir o que acontece quando o controlador cai: abrir com limite reduzido ou fechar. O experimento mede exatamente esses pontos.
+
+\textbf{Consequências.}
+
+\begin{itemize}
+\item (+) Hipóteses H1–H4 atendidas: custo p95 $\le$ 2 ms até 200 req/s; limite compartilhado 10,0 req/s ($\times$20,0 sem cota global); 700 req/s sustentáveis; falha do controlador sem 5xx (\cod{evidencias/\allowbreak{}T-\allowbreak{}GW-\allowbreak{}EXP-\allowbreak{}20261206-\allowbreak{}1747.\allowbreak{}md}).
+\item (+) Reaproveita o molde de executor e versões dos outros módulos; a réplica \cod{gw-\allowbreak{}a} também passou a servir o painel em HTTPS.
+\item ($-$) Mais 5 unidades systemd e 2 usuários técnicos (\cod{gwapi}, \cod{gwctl}) numa VM de 2,5 GB.
+\item ($-$) No modo degradado a cota diária não é contada (risco aceito, limitado pela taxa ÷ 2).
+\end{itemize}
+\section{ADR-GW-01: nginx + njs nas réplicas do gateway}
+\begin{itemize}
+\item Status: aceita
+\item Data: 06/12/2026
+\item Contexto do projeto: serviço exclusivo Gateway de APIs (item 12), \cod{docs/\allowbreak{}gateway-\allowbreak{}api.\allowbreak{}md}
+\end{itemize}
+\textbf{Contexto.}
+
+O item 12 pede duas réplicas de gateway com autenticação e cota. O Debian tem 2 vCPU e 4 GB, e já roda DNS, DHCP, e-mail, FTP, o console e o laboratório. Não há internet nas VMs para baixar pacotes de fora do Debian.
+
+\textbf{Decisão.}
+
+Usar dois processos \textbf{nginx} independentes (\cod{console-\allowbreak{}gw@a} na 8443 e \cod{console-\allowbreak{}gw@b} na 8444), do pacote do Debian, com o módulo \textbf{njs} (\cod{libnginx-\allowbreak{}mod-\allowbreak{}http-\allowbreak{}js}) só para calcular o hash da chave no modo degradado.
+
+\textbf{Alternativas consideradas.}
+
+\begin{itemize}
+\item Kong ou APISIX: precisam de PostgreSQL ou etcd e ocupam centenas de MB.
+\item OpenResty (nginx + Lua): o módulo Lua não está no Debian 13.
+\item Gateway escrito em Python: seria o gargalo do experimento e teria que reimplementar TLS, keep-alive e failover.
+\end{itemize}
+\textbf{Consequências.}
+
+\begin{itemize}
+\item \textasciitilde{}10 a 20 MB por réplica; \cod{auth\_\allowbreak{}request}, \cod{limit\_\allowbreak{}req}, upstream com failover, log JSON com tempos e \cod{nginx -\allowbreak{}t} prontos.
+\item Reload sem derrubar conexões, usado na aplicação escalonada (T-GW-04 V6).
+\item A lógica de cota fica fora do nginx (ADR-GW-02), porque o \cod{limit\_\allowbreak{}req} conta por processo.
+\end{itemize}
+\section{ADR-GW-02: Controlador central para a cota global}
+\begin{itemize}
+\item Status: aceita
+\item Data: 06/12/2026
+\item Contexto do projeto: serviço exclusivo Gateway de APIs (item 12), \cod{docs/\allowbreak{}gateway-\allowbreak{}api.\allowbreak{}md}
+\end{itemize}
+\textbf{Contexto.}
+
+Duas réplicas com \cod{limit\_\allowbreak{}req} deixariam passar o dobro do limite, porque cada processo nginx conta sozinho. É exatamente o que o item 12 pede para demonstrar (limite compartilhado).
+
+\textbf{Decisão.}
+
+Um \textbf{controlador} único (\cod{console-\allowbreak{}gw-\allowbreak{}ctl}, Python só com biblioteca padrão, \cod{127.\allowbreak{}0.\allowbreak{}0.\allowbreak{}1:\allowbreak{}9200}, usuário \cod{gwctl}) que as duas réplicas consultam por \cod{auth\_\allowbreak{}request} a cada requisição. Ele guarda o balde de fichas global por cliente e o volume diário, persistido a cada 5 s. Responde só 204, 401 ou 403 (a réplica transforma 403 em 429).
+
+\textbf{Alternativas consideradas.}
+
+\begin{itemize}
+\item Só \cod{limit\_\allowbreak{}req} no nginx: conta por réplica (é a contraprova do T-GW-07 e do P2).
+\item Redis + Lua: fora do Debian 13 (ver ADR-GW-01).
+\item Dividir o limite fixo entre as réplicas: desperdiça metade quando o tráfego vai todo para uma.
+\end{itemize}
+\textbf{Consequências.}
+
+\begin{itemize}
+\item T-GW-07 no Debian: 10,0 req/s aceitas com 20 req/s enviadas (10 em cada réplica); sem a cota global, 20,0 req/s. A mediana de 3 repetições (H2) está em \cod{evidencias/\allowbreak{}T-\allowbreak{}GW-\allowbreak{}EXP-\allowbreak{}*.\allowbreak{}md}.
+\item Custo extra por requisição: uma consulta local com keep-alive (o p95 do controlador por passo está no relatório T-GW-EXP).
+\item O controlador vira ponto único de falha, tratado no ADR-GW-03.
+\end{itemize}
+\section{ADR-GW-03: Falha do controlador: modo degradado com taxa/2 por réplica}
+\begin{itemize}
+\item Status: aceita
+\item Data: 06/12/2026
+\item Contexto do projeto: serviço exclusivo Gateway de APIs (item 12), \cod{docs/\allowbreak{}gateway-\allowbreak{}api.\allowbreak{}md}
+\end{itemize}
+\textbf{Contexto.}
+
+Se o controlador parar ou travar, o gateway não pode ficar fora do ar nem deixar passar mais que o limite global.
+
+\textbf{Decisão.}
+
+Cada réplica já tem carregado um \textbf{modo degradado}: confere a chave por um mapa local de hashes (njs) e aplica \cod{limit\_\allowbreak{}req} com \textbf{taxa/2 e rajada/2} do plano (\cod{local\_\allowbreak{}dividido}, padrão), então a soma das duas nunca passa do limite global. O tempo máximo de espera pelo controlador é 150 ms. O Admin pode trocar para \cod{fechado} (503); \cod{local\_\allowbreak{}cheio} (limite inteiro em cada réplica) existe só para a demonstração.
+
+\textbf{Alternativas consideradas.}
+
+\begin{itemize}
+\item Falhar fechado sempre: derruba o serviço inteiro por causa de uma peça de controle.
+\item Falhar aberto sem limite: qualquer chave válida passa sem controle.
+\item Controlador replicado com consenso: complexo demais para 2 vCPU e o prazo.
+\end{itemize}
+\textbf{Consequências.}
+
+\begin{itemize}
+\item T-GW-08 no Debian: parado, cerca de 5 req/s por réplica e 0 respostas 5xx; travado, p95 de 155 a 162 ms sem 5xx; \cod{fechado} devolve 503. Os tempos de troca e de volta (H4) estão em \cod{evidencias/\allowbreak{}T-\allowbreak{}GW-\allowbreak{}EXP-\allowbreak{}*.\allowbreak{}md}.
+\item Durante a falha o volume diário não é contado (aceito e documentado).
+\item Revogar uma chave continua valendo com o controlador fora, porque o executor atualiza também o mapa local.
+\end{itemize}
+\section{ADR-GW-04: Chave de API guardada só como hash}
+\begin{itemize}
+\item Status: aceita
+\item Data: 06/12/2026
+\item Contexto do projeto: serviço exclusivo Gateway de APIs (item 12), \cod{docs/\allowbreak{}gateway-\allowbreak{}api.\allowbreak{}md}
+\end{itemize}
+\textbf{Contexto.}
+
+Uma chave vazada em banco, log, configuração ou evidência daria acesso a quem a lesse.
+
+\textbf{Decisão.}
+
+A chave (\cod{gw\_\allowbreak{}<prefixo 8>\_\allowbreak{}<32 aleatórios>}) aparece \textbf{uma única vez} na criação. O banco guarda prefixo + SHA-256; o controlador e o mapa do degradado só conhecem o hash. A réplica remove \cod{X-\allowbreak{}Api-\allowbreak{}Key} antes de repassar para a API.
+
+\textbf{Alternativas consideradas.}
+
+\begin{itemize}
+\item Guardar a chave cifrada: a chave de cifra teria que estar no mesmo servidor.
+\item JWT assinado: revogação imediata exigiria lista de bloqueio, e a cota global precisa do controlador de qualquer jeito.
+\end{itemize}
+\textbf{Consequências.}
+
+\begin{itemize}
+\item T-GW-02 A6/A7 e T-GW-05 P9: a chave não aparece em logs, configuração, contadores, auditoria nem journal.
+\item Chave perdida não se recupera: cria-se outra e revoga-se a antiga.
+\end{itemize}
+\section{ADR-GW-05: Configuração gerada do banco e aplicada por executor root restrito}
+\begin{itemize}
+\item Status: aceita
+\item Data: 06/12/2026
+\item Contexto do projeto: serviço exclusivo Gateway de APIs (item 12), \cod{docs/\allowbreak{}gateway-\allowbreak{}api.\allowbreak{}md}
+\end{itemize}
+\textbf{Contexto.}
+
+O console roda como \cod{consolesvc}, sem root. Mudar a configuração do nginx e do controlador exige root, e um erro não pode derrubar o gateway.
+
+\textbf{Decisão.}
+
+O banco do console é a fonte da verdade. Cada mudança gera um staging JSON em \cod{/\allowbreak{}var/\allowbreak{}lib/\allowbreak{}console-\allowbreak{}n2/\allowbreak{}staging/\allowbreak{}} e chama \cod{sudo -\allowbreak{}n /\allowbreak{}usr/\allowbreak{}local/\allowbreak{}sbin/\allowbreak{}console-\allowbreak{}gw-\allowbreak{}apply <tarefa>}, o \textbf{único} comando de escrita liberado no sudoers (mais o leitor \cod{console-\allowbreak{}gw-\allowbreak{}read}). O executor confere dono, tamanho e campos por lista permitida, gera a configuração, roda \cod{nginx -\allowbreak{}t}, troca os arquivos de forma atômica, recarrega o controlador e as réplicas uma de cada vez confirmando a versão, e \textbf{reverte sozinho} se algo falhar. O banco só grava a versão \cod{c<N>} (imutável) se o servidor confirmar.
+
+\textbf{Alternativas consideradas.}
+
+\begin{itemize}
+\item Dar ao console permissão de escrita nos arquivos do nginx: qualquer falha no console viraria root no gateway.
+\item Aplicar à mão pela linha de comando: sem auditoria nem papéis.
+\end{itemize}
+\textbf{Consequências.}
+
+\begin{itemize}
+\item T-GW-04: entrada inválida recusada sem gerar versão; staging fora da lista recusado; réplica falhando no meio reverte e o banco não muda; reload escalonado sem perder requisições.
+\item A reversão só responde depois que as réplicas confirmam a versão anterior (correção feita no commit 3).
+\end{itemize}
+\section{ADR-GW-06: API e controlador sem acesso ao banco do console}
+\begin{itemize}
+\item Status: aceita
+\item Data: 06/12/2026
+\item Contexto do projeto: serviço exclusivo Gateway de APIs (item 12), \cod{docs/\allowbreak{}gateway-\allowbreak{}api.\allowbreak{}md}
+\end{itemize}
+\textbf{Contexto.}
+
+Um defeito na API ou no controlador não pode expor o banco do console (usuários, auditoria).
+
+\textbf{Decisão.}
+
+API (\cod{gwapi}) e controlador (\cod{gwctl}) rodam com usuários próprios, sem shell, escutando só em \cod{127.\allowbreak{}0.\allowbreak{}0.\allowbreak{}1}. A API lê apenas um instantâneo JSON do inventário DNS/DHCP que o console grava a cada 60 s; o controlador lê apenas \cod{consumidores.\allowbreak{}json} (hashes).
+
+\textbf{Alternativas consideradas.}
+
+\begin{itemize}
+\item API consultando o SQLite do console direto: ligaria a API ao esquema e às permissões do banco.
+\end{itemize}
+\textbf{Consequências.}
+
+\begin{itemize}
+\item T-GW-01: a API e o controlador não respondem pela rede.
+\item O inventário da API pode estar até 60 s atrasado (aceito).
+\end{itemize}
+\section{ADR-GW-07: Gerador de carga próprio, de taxa constante, e custo medido no servidor}
+\begin{itemize}
+\item Status: aceita
+\item Data: 06/12/2026
+\item Contexto do projeto: serviço exclusivo Gateway de APIs (item 12), \cod{docs/\allowbreak{}gateway-\allowbreak{}api.\allowbreak{}md}
+\end{itemize}
+\textbf{Contexto.}
+
+Ferramentas como \cod{ab} usam modelo fechado (N conexões em laço): quando o servidor atrasa, o gerador manda menos e o atraso some das medidas. O Ubuntu não tem internet para instalar k6 ou wrk.
+
+\textbf{Decisão.}
+
+\cod{tests/\allowbreak{}gw\_\allowbreak{}carga.\allowbreak{}py} (biblioteca padrão): \textbf{taxa constante} (modelo aberto), latência contada do instante agendado, vários processos e threads com keep-alive, CSV por requisição e critérios de parada. O \textbf{custo do gateway} é medido no servidor (\cod{\$request\_\allowbreak{}time − \$upstream\_\allowbreak{}response\_\allowbreak{}time} no log JSON), separado por passo pelas pausas do gerador.
+
+\textbf{Alternativas consideradas.}
+
+\begin{itemize}
+\item \cod{ab}/\cod{wrk}: modelo fechado ou indisponíveis offline.
+\item Medir o custo só no cliente: mistura rede e TLS do Ubuntu com o gateway.
+\end{itemize}
+\textbf{Consequências.}
+
+\begin{itemize}
+\item Achou o atraso de \textasciitilde{}40 ms por Nagle na API (corrigido no commit 4).
+\item Resolução de 1 ms no custo do servidor (limite do \cod{\$request\_\allowbreak{}time} do nginx).
+\end{itemize}

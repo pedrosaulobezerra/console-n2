@@ -1,0 +1,111 @@
+\chapter{Fundamentação teórica}\label{cap:fundamentacao}
+
+Este capítulo apresenta os conceitos que sustentam as decisões tomadas ao longo do
+trabalho. A exposição segue a mesma ordem em que os temas aparecem no laboratório: da
+camada de enlace virtual aos serviços de aplicação e, depois, às práticas de engenharia
+de software que permitiram operá-los com segurança.
+
+\section{Virtualização e redes virtuais}
+Um hipervisor do tipo~2, como o Oracle VirtualBox, executa sobre um sistema operacional
+hospedeiro e oferece a cada máquina virtual processadores, memória, discos e adaptadores
+de rede emulados~\cite{virtualbox}. Os adaptadores podem ser ligados a diferentes modos de
+rede. No modo NAT, o hipervisor traduz os endereços da VM para o endereço do hospedeiro,
+o que permite acesso de saída à Internet sem expor a VM. No modo \textit{rede interna}, todas
+as VMs associadas ao mesmo nome compartilham um segmento Ethernet virtual, isto é, um
+mesmo domínio de camada~2, sem participação do hospedeiro. No modo \textit{host-only}, as
+VMs e o hospedeiro compartilham uma rede privada. Um \textit{snapshot} congela o estado
+de uma VM, e um \textit{clone vinculado} cria uma nova VM cujo disco registra apenas as
+diferenças em relação a um snapshot da VM de origem, o que reduz tempo e espaço de
+criação.
+
+\section{Endereçamento, roteamento e resolução de vizinhança}
+Dois hosts que pertencem ao mesmo prefixo IP e ao mesmo segmento de camada~2 se
+comunicam diretamente, sem roteador: o núcleo do sistema cria uma rota conectada para o
+prefixo associado à interface e escolhe, entre as rotas compatíveis com o destino, a de
+prefixo mais específico (\textit{longest prefix match}). Antes de enviar um datagrama IPv4
+a um vizinho, o host precisa do endereço MAC correspondente, obtido pelo protocolo
+ARP~\cite{rfc826}. Ferramentas como \cod{ping}, \cod{ip neigh} e \cod{tcpdump}
+permitem separar, no diagnóstico, a conectividade de camada~3, a disponibilidade de uma
+porta de transporte e o funcionamento efetivo da aplicação.
+
+\section{Serviços de aplicação da base}
+O HTTP é um protocolo de requisição e resposta sobre TCP em que o cliente envia método,
+URI e cabeçalhos e recebe um código de status e um corpo~\cite{rfc9110}; o Apache HTTP
+Server é a implementação utilizada. O FTP usa uma conexão de controle (porta~21) e
+conexões de dados separadas, que no modo passivo são abertas pelo cliente em uma faixa de
+portas anunciada pelo servidor~\cite{rfc959}; o vsftpd é a implementação utilizada. No
+correio eletrônico, o SMTP encaminha e entrega mensagens~\cite{rfc5321} e o IMAP permite
+consultar e manipular caixas postais mantidas no servidor~\cite{rfc9051}; o Postfix e o
+Dovecot implementam, respectivamente, esses papéis e compartilham as caixas no formato
+Maildir. É importante notar que o SMTP não grava cópia na pasta de enviados: essa cópia é
+feita pelo cliente via IMAP. Por fim, o SSH oferece um canal criptografado e autenticado
+para administração remota, com autenticação do servidor por chave de host e do usuário
+por senha ou por par de chaves~\cite{rfc4251}.
+
+\section{Sistema de nomes de domínio}
+O DNS organiza nomes em uma hierarquia de zonas, cada uma servida por servidores
+autoritativos~\cite{rfc1034,rfc1035}. Uma zona direta associa nomes a endereços (registros
+A), a apelidos (CNAME) e a servidores de correio (MX); uma zona reversa, sob
+\cod{in-\allowbreak{}addr.\allowbreak{}arpa}, associa endereços a nomes (PTR). O registro SOA traz o número de
+série da zona, que deve crescer a cada alteração para que a mudança seja reconhecida. O
+BIND~9 oferece validadores, como \cod{named-\allowbreak{}checkzone}, que verificam uma zona antes de
+ela ser carregada, e o utilitário \cod{rndc} para recarregá-la sem reiniciar o
+serviço~\cite{bind9}. Restringir a recursão aos clientes internos evita que o servidor seja
+usado como resolvedor aberto.
+
+\section{Configuração dinâmica de hosts}
+O DHCP atribui endereços e parâmetros de rede a clientes por meio de uma troca de quatro
+mensagens (DISCOVER, OFFER, REQUEST e ACK) e de concessões com prazo de
+validade~\cite{rfc2131}. Uma \textit{reserva} vincula um endereço MAC a um endereço
+fixo, mas não altera uma concessão já entregue: o cliente só passa a usar o endereço
+reservado quando renova ou reinicia a concessão. Essa diferença entre reserva e concessão é
+central nas provas do incremento~2. O Kea DHCPv4, sucessor do ISC DHCP, mantém as
+concessões em um arquivo CSV (\textit{memfile}) e permite validar uma configuração com a
+opção \cod{-\allowbreak{}t} antes de aplicá-la~\cite{kea}.
+
+\section{Desktops remotos sob demanda}
+Um laboratório virtual sob demanda cria, para cada solicitante, uma máquina a partir de
+uma imagem-base versionada e entrega um acesso remoto à sua área de trabalho. O RDP é um
+protocolo de exibição remota; no Linux, o xrdp implementa o lado servidor. Um ponto
+importante é que \textit{VM ligada} não significa \textit{desktop pronto}: entre ligar a VM e
+o serviço de exibição aceitar conexões transcorrem a inicialização do sistema, a
+obtenção de endereço e a personalização da identidade. Por isso a prontidão precisa ser
+verificada, e não presumida. Como a capacidade do host é finita, é necessário reservar
+recursos na admissão do pedido, antes de criar a VM.
+
+\section{Gateways de APIs e limitação de taxa}
+Um gateway de APIs é um ponto de entrada único que se interpõe entre os clientes e os
+serviços de backend. Ele concentra funções transversais: terminação TLS, autenticação dos
+clientes (por exemplo, por chave de API), limitação de taxa, cotas, roteamento e registro
+de acessos~\cite{richardson-microservices}. Quando o gateway tem mais de uma réplica, a
+limitação de taxa feita isoladamente em cada réplica multiplica o limite efetivo pelo
+número de réplicas. Para que um cliente respeite uma cota global, as réplicas precisam
+consultar um estado compartilhado, aqui chamado de controlador. Esse controlador passa a
+ser uma dependência crítica, e o comportamento das réplicas na sua falha
+(\textit{fail-open}, \textit{fail-closed} ou uma degradação controlada) é uma decisão de
+projeto que precisa ser explicitada e medida. O algoritmo de \textit{token bucket} é usado
+com frequência para limitar a taxa permitindo rajadas controladas. Neste trabalho, as
+réplicas são servidores nginx com o módulo njs, que permite executar JavaScript no
+processamento das requisições~\cite{nginx}.
+
+\section{Segurança de aplicações web}
+A OWASP reúne recomendações para os principais riscos de aplicações web~\cite{owasp-sessao,owasp-csrf,owasp-injecao}.
+Quatro delas orientam este trabalho. A autorização precisa ser verificada no servidor a
+cada requisição, e não apenas escondendo botões na interface. As sessões devem usar
+\textit{cookies} com os atributos \cod{HttpOnly}, \cod{Secure} e \cod{SameSite},
+expirar por inatividade e por tempo absoluto e ser invalidadas no servidor ao sair. As
+requisições que alteram estado devem ser protegidas contra CSRF, por exemplo com um
+\textit{token} sincronizado e a verificação da origem. E nenhum dado fornecido pelo usuário
+deve ser concatenado em um comando de \textit{shell}: operações privilegiadas devem ser
+chamadas com lista de argumentos validada. O princípio do privilégio mínimo completa esse
+conjunto: cada componente deve ter apenas as permissões estritamente necessárias.
+
+\section{Engenharia de software aplicada à operação}
+Para que a infraestrutura seja reproduzível e auditável, o trabalho adotou práticas de
+engenharia de software. Requisitos funcionais e não funcionais foram registrados com
+prioridade, critério de aceitação e situação, e ligados a componentes, testes, evidências
+e versões em uma matriz de rastreabilidade. Decisões relevantes foram registradas como
+ADRs, com contexto, alternativas, escolha e consequências~\cite{nygard-adr}. Os testes
+foram organizados em níveis (unitário, integração e aceitação ponta a ponta), e cada prova
+gerou uma evidência datada e associada a um \textit{commit}. O código, a documentação e as
+evidências foram mantidos em um repositório Git com histórico real de desenvolvimento.

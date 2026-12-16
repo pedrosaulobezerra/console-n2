@@ -1,0 +1,147 @@
+\chapter{Casos de uso}\label{cap:casos-de-uso}
+Os atores são Admin, Operador e Leitor (pessoas, pelo navegador), o Sistema (o
+\textit{worker} do laboratório e a reconciliação) e o Cliente da API (uma aplicação que
+consome serviços pelo gateway com uma chave). Em todos os casos o backend confere sessão,
+CSRF e perfil antes de qualquer efeito e registra o resultado na auditoria. Os casos
+cobrem os quatro incrementos, a auditoria e a recuperação, como pede o enunciado.
+
+\section{UC-01: Criar registro DNS (incremento 1)}
+\begin{description}
+\item[Ator] Operador ou Admin.
+\item[Pré] sessão válida; BIND ativo; zona \cod{empresa.\allowbreak{}test} carregada.
+\item[Fluxo] 
+\begin{enumerate}
+\item Na aba DNS, o ator informa nome (\cod{lab01}), tipo (\cod{A}) e valor (\cod{192.\allowbreak{}168.\allowbreak{}100.\allowbreak{}60}) e confirma no diálogo que mostra servidor, serviço e consequência. 
+\item O backend valida nome, tipo, valor, TTL e duplicidade; cria a tarefa \cod{solicitada} com \cod{Idempotency-\allowbreak{}Key}. 
+\item Gera a zona completa a partir do banco com serial maior e grava no staging. 
+\item Chama \cod{sudo -\allowbreak{}n console-\allowbreak{}dns-\allowbreak{}apply empresa.\allowbreak{}test <tarefa>}: \cod{named-\allowbreak{}checkzone}, backup, instalação, \cod{rndc reload}, conferência do SOA servido. 
+\item Só com a confirmação do BIND grava a nova versão (\cod{config\_\allowbreak{}version}) e o registro; tarefa \cod{concluida}.
+\end{enumerate}
+\item[Falha] validação recusa (422) e nada é criado · \cod{named-\allowbreak{}checkzone} recusa: o executor não instala e a zona antiga continua servida, tarefa \cod{falha} · tempo esgotado: tarefa \cod{desconhecido} e reconciliação pelo serial servido · outra operação em andamento: 409.
+\item[Resultado] \cod{dig lab01.\allowbreak{}empresa.\allowbreak{}test @192.\allowbreak{}168.\allowbreak{}100.\allowbreak{}10} no Ubuntu responde \cod{192.\allowbreak{}168.\allowbreak{}100.\allowbreak{}60}; evento \cod{dns} na auditoria.
+\item[Prova] T-DNS-01, T-DNS-02, T-DNS-API.
+\end{description}
+\section{UC-02: Restaurar versão do DNS}
+\begin{description}
+\item[Ator] Admin (Operador e Leitor recebem 403).
+\item[Pré] existe mais de uma versão.
+\item[Fluxo] escolhe a versão na lista $\rightarrow$ confirma $\rightarrow$ backend reaplica o snapshot pelo mesmo caminho do UC-01 $\rightarrow$ nova versão com nota ''restaurada da versão N''.
+\item[Falha] igual ao UC-01; a versão em uso não muda se a aplicação falhar.
+\item[Resultado] os registros voltam ao estado da versão escolhida; histórico preservado (nada é apagado).
+\item[Prova] T-DNS-API.
+\end{description}
+\section{UC-03: Reservar IP para um cliente (incremento 2)}
+\begin{description}
+\item[Ator] Operador ou Admin.
+\item[Pré] Kea ativo na \cod{enp0s8}; MAC do cliente conhecido (pela lista de concessões).
+\item[Fluxo] 
+\begin{enumerate}
+\item Na aba DHCP, informa MAC, IP e nome. 
+\item Backend valida: MAC unicast, IP na sub-rede 192.168.100.0/24, fora da faixa dinâmica (.100–.150) e da infraestrutura (.10), sem duplicidade e sem conflito com concessão ativa de \textbf{outro} cliente. 
+\item Gera a configuração, \cod{sudo -\allowbreak{}n console-\allowbreak{}dhcp-\allowbreak{}apply <tarefa>}: valida como \cod{\_\allowbreak{}kea} (\cod{kea-\allowbreak{}dhcp4 -\allowbreak{}t}), backup, troca atômica, reinício, conferência do log (\cod{DHCP4\_\allowbreak{}CONFIG\_\allowbreak{}COMPLETE}, \cod{DHCP4\_\allowbreak{}STARTED}) e do soquete :67. 
+\item Nova versão gravada; tarefa \cod{concluida}.
+\end{enumerate}
+\item[Falha] conflito $\rightarrow$ 409 com o motivo · validação do Kea falha $\rightarrow$ reversão automática para a configuração anterior, tarefa \cod{falha}.
+\item[Resultado] o cliente recebe o IP reservado na \textbf{próxima renovação}; a concessão atual continua até lá (reserva $\neq$ concessão).
+\item[Prova] T-DHCP-API, T-DHCP-01; T-DHCP-02 no cliente (7/7).
+\end{description}
+\section{UC-04: Migrar o cliente para DHCP e reverter}
+\begin{description}
+\item[Ator] Admin (no Ubuntu cliente, com \cod{sudo}).
+\item[Pré] reserva do MAC \cod{08:\allowbreak{}00:\allowbreak{}27:\allowbreak{}39:\allowbreak{}31:\allowbreak{}b3} $\rightarrow$ \cod{192.\allowbreak{}168.\allowbreak{}100.\allowbreak{}20}; perfis NetworkManager \cod{lab-\allowbreak{}dhcp} e \cod{lab-\allowbreak{}static} existem.
+\item[Fluxo] \cod{sudo nmcli con up lab-\allowbreak{}dhcp} $\rightarrow$ cliente recebe .20, DNS 192.168.100.10 e domínio \cod{empresa.\allowbreak{}test} $\rightarrow$ \cod{resolvectl status} confirma.
+\item[Falha / reversão] \cod{sudo nmcli con up lab-\allowbreak{}static} volta ao IP fixo anterior sem depender do Kea.
+\item[Resultado] cliente na rede por DHCP e resolvendo nomes internos.
+\item[Prova] T-DHCP-cliente, T-DHCP-01-02. Procedimento em 04-infraestrutura.md §4.6.
+\end{description}
+\section{UC-05: Pedir uma instância de laboratório (incremento 3)}
+\begin{description}
+\item[Ator] Operador ou Admin (Leitor: 403).
+\item[Pré] agente do host no ar; imagem \cod{BASE-\allowbreak{}LINUX-\allowbreak{}v1@base-\allowbreak{}v4} ativa; cota e capacidade livres.
+\item[Fluxo] 
+\begin{enumerate}
+\item Na aba Laboratórios, escolhe imagem e perfil (\cod{pequeno} ou \cod{medio}). 
+\item \textbf{Admissão} numa transação serializada: valida, aplica \cod{Idempotency-\allowbreak{}Key}, confere cota do usuário e capacidade reservável do host, grava instância + reserva + tarefa. 
+\item O worker leva a instância por \cod{solicitada → em\_\allowbreak{}criacao} (agente cria clone vinculado do snapshot) \cod{→ iniciando} (liga, espera IP do Kea pelo MAC, personaliza hostname/senha/chaves por SSH, espera a porta 3389 duas vezes seguidas) \cod{→ disponivel}. 
+\item Só então o dono vê IP, porta, usuário e senha e abre o desktop pelo Remmina no Ubuntu.
+\end{enumerate}
+\item[Falha] cota estourada $\rightarrow$ 409 · sem capacidade $\rightarrow$ 507 \textbf{antes} de existir VM · prazo de 10 min sem IP ou sem RDP $\rightarrow$ \cod{falha} com motivo, recursos parciais identificados e limpos · agente fora do ar $\rightarrow$ painel mostra ''inacessível'', nada muda de estado.
+\item[Resultado] desktop Xfce acessível por RDP; histórico em \cod{lab\_\allowbreak{}event}; senha nunca listada nem logada.
+\item[Prova] T-VDI-01, T-VDI-02, T-VDI-03.
+\end{description}
+\section{UC-06: Desligar, religar e excluir a instância}
+\begin{description}
+\item[Ator] dono da instância ou Admin.
+\item[Fluxo] desligar $\rightarrow$ \cod{desligada} (reserva mantida) · religar $\rightarrow$ \cod{iniciando} sem nova personalização $\rightarrow$ \cod{disponivel} · excluir $\rightarrow$ \cod{em\_\allowbreak{}exclusao} $\rightarrow$ agente apaga clone e disco $\rightarrow$ \cod{excluida}, reserva liberada.
+\item[Falha] exclusão falha no host $\rightarrow$ fica \cod{em\_\allowbreak{}exclusao} e a reconciliação tenta de novo; Admin pode remover órfãs.
+\item[Resultado] RAM do host e reserva devolvidas (T-VDI-04: 2048 $\rightarrow$ 0 MiB reservados).
+\item[Prova] T-VDI-03, T-VDI-04.
+\end{description}
+\section{UC-07: Emitir chave e consumir a API pelo gateway (incremento 4)}
+\begin{description}
+\item[Ator] Operador/Admin (emite a chave); Cliente da API (consome).
+\item[Pré] réplicas \cod{gw-\allowbreak{}a} (8443) e \cod{gw-\allowbreak{}b} (8444), controlador e API ativos.
+\item[Fluxo] 
+\begin{enumerate}
+\item Na aba Gateway, o ator cria um consumidor com plano (ex.: \cod{padrao}, 10 req/s, rajada 20). A chave aparece \textbf{uma única vez}; o banco guarda só o hash. 
+\item Uma nova versão imutável é aplicada pelo executor (\cod{nginx -\allowbreak{}t}, reload escalonado a $\rightarrow$ b, confirmação, reversão se falhar). 
+\item O cliente chama \cod{https:\allowbreak{}/\allowbreak{}/\allowbreak{}192.\allowbreak{}168.\allowbreak{}100.\allowbreak{}10:\allowbreak{}8443/\allowbreak{}v1/\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{}} com o cabeçalho \cod{X-\allowbreak{}Api-\allowbreak{}Key}. Cada réplica consulta o controlador, que aplica a \textbf{cota global} somando as duas réplicas.
+\end{enumerate}
+\item[Falha] chave inválida $\rightarrow$ 401 · acima da cota $\rightarrow$ 429 · controlador fora do ar $\rightarrow$ modo degradado (UC-08).
+\item[Resultado] com 2$\times$ o limite dividido entre as réplicas, aceita só o limite global (10 req/s).
+\item[Prova] T-GW-02, T-GW-04, T-GW-07, experimento H2.
+\end{description}
+\section{UC-08: Falha do controlador do gateway}
+\begin{description}
+\item[Ator] Sistema (Admin escolhe a política).
+\item[Fluxo] o controlador para ou trava $\rightarrow$ cada réplica deixa de esperar após 150 ms $\rightarrow$ entra no modo \cod{local\_\allowbreak{}dividido} (confere a chave pela cópia local de hashes e aplica taxa/2 por réplica) $\rightarrow$ a soma nunca passa do limite global $\rightarrow$ ao voltar o controlador, as réplicas voltam ao modo normal sozinhas.
+\item[Alternativa] política \cod{fechado} $\rightarrow$ 503 enquanto o controlador estiver fora.
+\item[Resultado] nenhum 5xx no modo \cod{local\_\allowbreak{}dividido}; limite respeitado.
+\item[Prova] T-GW-08, experimento H4.
+\end{description}
+\section{UC-09: Operar um serviço da base}
+\begin{description}
+\item[Ator] Admin; Operador dentro do escopo (\cod{ESCOPO\_\allowbreak{}OPERADOR}, hoje \cod{debian}).
+\item[Fluxo] na aba Serviços, escolhe o serviço e a ação (iniciar, parar, reiniciar) $\rightarrow$ confirma $\rightarrow$ tarefa $\rightarrow$ \cod{sudo -\allowbreak{}n console-\allowbreak{}svc acao <svc> <acao>} $\rightarrow$ o executor verifica estado e saúde (HTTP ou saudação TCP) $\rightarrow$ \cod{concluida} só se confirmou.
+\item[Falha] operação simultânea $\rightarrow$ 409 · serviço não sobe $\rightarrow$ \cod{falha} com a saída do executor · tempo esgotado $\rightarrow$ \cod{desconhecido}. Operador tentando parar o SSH $\rightarrow$ 403.
+\item[Resultado] PID novo e saúde OK; evento na auditoria.
+\item[Prova] T-SVC-01 V2, V3.
+\end{description}
+\section{UC-10: Alterar uma configuração de serviço (ex.: \cod{MaxAuthTries})}
+\begin{description}
+\item[Ator] Admin.
+\item[Fluxo] informa o valor (1–10) $\rightarrow$ backup $\rightarrow$ drop-in \cod{/\allowbreak{}etc/\allowbreak{}ssh/\allowbreak{}sshd\_\allowbreak{}config.\allowbreak{}d/\allowbreak{}00-\allowbreak{}console-\allowbreak{}n2.\allowbreak{}conf} $\rightarrow$ \cod{sshd -\allowbreak{}t} $\rightarrow$ reload $\rightarrow$ \cod{sshd -\allowbreak{}T} confirma $\rightarrow$ nova conexão por chave $\rightarrow$ nova versão.
+\item[Falha] fora da faixa $\rightarrow$ 422 · validação falha $\rightarrow$ arquivo anterior restaurado, tarefa \cod{falha}.
+\item[Resultado] valor aplicado e versão restaurável.
+\item[Prova] T-SVC-01 V5, V6.
+\end{description}
+\section{UC-11: Recuperar o acesso SSH (recuperação)}
+\begin{description}
+\item[Ator] Admin; Sistema.
+\item[Fluxo] antes de parar o SSH pelo console, o executor arma \cod{console-\allowbreak{}ssh-\allowbreak{}recupera} (\cod{systemd-\allowbreak{}run -\allowbreak{}-\allowbreak{}on-\allowbreak{}active=\allowbreak{}600}) $\rightarrow$ se ninguém religar, o systemd religa o SSH em 10 min. O console não depende do SSH para operar o servidor (executor local).
+\item[Alternativas de recuperação de acesso] console da VM no VirtualBox (usuário \cod{pedro}); snapshot \cod{dns-\allowbreak{}dhcp-\allowbreak{}ok}; restaurar versão de configuração pelo painel.
+\item[Prova] T-SVC-01 V7. Procedimentos em 11-manual-operacional.md.
+\end{description}
+\section{UC-12: Consultar a auditoria}
+\begin{description}
+\item[Ator] Admin (tudo), Operador (só as próprias ações). Leitor: 403 (e a recusa também é auditada).
+\item[Fluxo] aba Auditoria $\rightarrow$ filtros por usuário, ação, resultado e período $\rightarrow$ paginação de até 100 por página.
+\item[Resultado] eventos com horário, correlação, usuário, perfil, ação, recurso, resultado, status HTTP, IP de origem e detalhe sem segredos.
+\item[Falha] parâmetros inválidos $\rightarrow$ 400. Tentativa de alterar/apagar evento no banco $\rightarrow$ o gatilho SQLite recusa.
+\item[Prova] T-AUD-01, T-SEG-02 S7.
+\end{description}
+\section{UC-13: Gerir usuários}
+\begin{description}
+\item[Ator] Admin.
+\item[Fluxo] aba Usuários $\rightarrow$ criar (nome \cod{\textasciicircum{}[a-\allowbreak{}z][a-\allowbreak{}z0-\allowbreak{}9.\allowbreak{}\_\allowbreak{}-\allowbreak{}]\{2,\allowbreak{}31\}\$}, senha $\ge$ 10 com letra e número, perfil) $\rightarrow$ mudar perfil $\rightarrow$ desativar/reativar $\rightarrow$ definir senha.
+\item[Falha] nome repetido $\rightarrow$ 409 · senha fraca $\rightarrow$ 422 · desativar a si mesmo ou o último Admin $\rightarrow$ 409. Conta desativada perde a sessão na próxima requisição.
+\item[Resultado] evento \cod{usuarios} com antes/depois, sem senha.
+\item[Prova] \cod{tests/\allowbreak{}test\_\allowbreak{}usuarios.\allowbreak{}py} (7 testes).
+\end{description}
+\section{UC-14: Recuperar provisionamento incompleto (recuperação)}
+\begin{description}
+\item[Ator] Sistema.
+\item[Fluxo] o console reinicia com uma instância em \cod{iniciando} $\rightarrow$ o worker lê o estado do banco e retoma da etapa gravada $\rightarrow$ a reconciliação (a cada 30 s) compara banco e host e corrige: VM desligada fora do console $\rightarrow$ \cod{desligada}; religada fora $\rightarrow$ \cod{iniciando} até IP + 3389; VM sumida $\rightarrow$ \cod{falha}; pastas sem dono $\rightarrow$ listadas como órfãs.
+\item[Resultado] sem VM duplicada e sem estado inventado (T-VDI-04: retomada em 57 s).
+\item[Prova] T-VDI-04.
+\end{description}

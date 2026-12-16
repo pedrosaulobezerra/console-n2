@@ -1,0 +1,23 @@
+digraph G {
+  rankdir=LR; fontname="Helvetica"; node [fontname="Helvetica",fontsize=10,shape=box,style="rounded"]; edge [fontname="Helvetica",fontsize=8];
+  subgraph cluster_host { label="Host Windows 11 · 192.168.56.1 (host-only)"; style=dashed;
+    NAV [label="Navegador"]; AG [label="lab-agent :8765\nFastAPI → VBoxManage"]; }
+  subgraph cluster_deb { label="VM Debian 13 · 192.168.100.10 (lab) · 192.168.56.10 (host-only) · NAT 10.0.2.15"; style=dashed;
+    NG [label="nginx gw-a :443 (painel)\ngw-a :8443 · gw-b :8444"];
+    FL [label="Flask console-n2\n127.0.0.1:5000 (consolesvc)"];
+    DB [label="SQLite\nconsole.db",shape=cylinder];
+    EX [label="executores root\n/usr/local/sbin/console-*"];
+    SVC [label="Apache :80 · vsftpd :21\nPostfix :25 · Dovecot :143\nOpenSSH :22"];
+    DNS [label="BIND :53"]; DHCP [label="Kea :67/udp"];
+    GW [label="controlador :9200\nAPI :9101/:9102"]; }
+  subgraph cluster_lab { label="Rede interna lab · 192.168.100.0/24 (sem gateway)"; style=dashed;
+    UB [label="Ubuntu cliente .20\nnavegador, dig, Remmina, gerador"];
+    CL [label="Clones lab-* .100–.150\nxrdp :3389"]; }
+  NAV -> NG [label="HTTPS 443"]; UB -> NG [label="HTTPS 443/8443/8444"];
+  NG -> FL [label="HTTP local"]; NG -> GW [label="auth_request/proxy"];
+  FL -> DB; FL -> EX [label="sudo -n, argv fixo"]; EX -> DNS; EX -> DHCP; EX -> SVC; EX -> NG;
+  FL -> AG [label="HTTP + Bearer :8765"]; AG -> CL [label="clonar, ligar, desligar"];
+  UB -> DNS [label="DNS 53"]; UB -> DHCP [label="DHCP 67"]; CL -> DHCP [label="DHCP"];
+  FL -> CL [label="SSH chave / TCP 3389"]; UB -> CL [label="RDP 3389"];
+  FL -> SVC [label="FTP/SMTP/IMAP"];
+}

@@ -1,0 +1,94 @@
+\chapter{Console integrado: primeira versão (N2, parte 1)}\label{cap:console-p1}
+
+A N2 propôs transformar o ambiente de servidores em um produto de software: um console
+web que permita acessar funções dos serviços, visualizar seu funcionamento e acompanhar
+operações por uma interface única~\cite{roteiro-n2p1}. A primeira parte concentrou-se em
+integrar o que já existia, reaproveitando as mesmas VMs, a mesma rede e os mesmos
+serviços da N1. Uma página com \textit{links} para ferramentas externas não caracterizaria
+a integração exigida: o software precisava coordenar as operações pelo navegador.
+
+\section{Requisitos da primeira parte}
+O roteiro da primeira parte pediu: tela de login, controle de sessão e saída; menu com
+visão geral, serviços, arquivos, e-mail, SSH e logs; perfis Administrador, Operador e
+Leitor com verificação no backend; verificação da resposta HTTP do Apache com código,
+duração e instante do teste; \textit{upload}, listagem, \textit{download} e verificação de
+integridade de arquivos pelo FTP; envio por SMTP, leitura por IMAP e pasta Enviados no
+servidor; uma alteração simples e reversível por SSH (o nome do servidor); e uma visão
+geral com estado dos serviços, CPU, memória, disco, \textit{uptime}, gráfico com amostras
+reais, horário da última coleta e aviso de dados desatualizados. Iniciar e parar serviços,
+editar configurações, auditoria persistente e novos serviços ficaram para a segunda parte.
+
+\section{Arquitetura inicial}
+A aplicação foi construída em Python com Flask, no diretório \cod{/\allowbreak{}opt/\allowbreak{}console-\allowbreak{}n2} do
+Debian, com Flask-Login para sessões e SQLAlchemy sobre SQLite para persistir usuários e
+configurações. A interface usa HTML, Bootstrap~5, JavaScript e Chart.js servidos
+localmente, sem CDN, já que a rede interna não tem Internet. O arquivo \cod{main.\allowbreak{}py}
+concentra a aplicação, o modelo de usuário e as rotas da primeira parte; os módulos de
+integração ficam em \cod{app/\allowbreak{}modules}. As mensagens continuam no IMAP e os arquivos no
+armazenamento do vsftpd: o banco guarda apenas os dados da aplicação.
+
+As integrações usam bibliotecas de protocolo, e não comandos de \textit{shell} montados
+com texto do usuário: \cod{ftplib} para o FTP, \cod{smtplib} e \cod{imaplib} para o
+correio, \cod{psutil} para as métricas e \cod{requests} para a sonda HTTP. Como o vsftpd
+escuta apenas em 192.168.100.10, o backend usa esse endereço mesmo executando no
+próprio Debian. A \autoref{tab:rotas-p1} lista as rotas dessa versão.
+
+\begin{table}[htb]
+\caption{Rotas da primeira versão do console}\label{tab:rotas-p1}
+\centering\small
+\begin{tabularx}{\textwidth}{@{}llX@{}}
+\toprule
+Método & Rota & Função \\
+\midrule
+GET, POST & \cod{/\allowbreak{}login} & autenticação com senha armazenada com \textit{hash} \\
+POST & \cod{/\allowbreak{}logout} & encerramento da sessão \\
+GET & \cod{/\allowbreak{}api/\allowbreak{}metrics} & CPU, memória, disco, \textit{uptime}, tempo de resposta HTTP e estado dos serviços \\
+POST & \cod{/\allowbreak{}api/\allowbreak{}ftp/\allowbreak{}upload} & envio ao vsftpd por FTP e verificação de integridade pelo HTTP \\
+POST & \cod{/\allowbreak{}api/\allowbreak{}email/\allowbreak{}send} & envio por SMTP e cópia em Enviados por IMAP \\
+POST & \cod{/\allowbreak{}api/\allowbreak{}ssh/\allowbreak{}hostname} & troca validada do nome do servidor \\
+\bottomrule
+\end{tabularx}
+\legend{Fonte: elaborado pelo autor.}
+\end{table}
+
+\section{Funcionalidades}
+\subsection{Visão geral e monitoramento}
+A visão geral apresenta cartões com CPU, memória, disco e \textit{uptime}, com unidade e
+identificação do servidor, e um gráfico com amostras reais de CPU e memória coletadas
+durante a execução. O intervalo de atualização foi fixado em 4~s, dentro do limite de 5~s
+sugerido. O indicador de latência mede o tempo de resposta de um \cod{GET /\allowbreak{}} ao Apache e
+foi rotulado explicitamente como ``Tempo de resposta HTTP (GET~/)'', para deixar claro o
+que é medido. Uma falha de coleta resulta em estado ``desconhecido'', e não em serviço
+parado: o painel não inventa valores nem mostra sucesso sem confirmação.
+
+\subsection{Arquivos por FTP}
+O formulário de envio passa o arquivo ao backend, que o transfere ao vsftpd como
+\cod{ftpuser} usando \cod{ftplib}, sem cópia direta no disco. Em seguida, o backend baixa
+o arquivo pela publicação HTTP do Apache e compara os resumos SHA-256, informando nome,
+tamanho e resultado da verificação. Nomes e formatos seguem as mesmas restrições da N1.
+
+\subsection{Correio eletrônico}
+O módulo de e-mail permite escolher uma conta autorizada pelo perfil, redigir e enviar a
+mensagem por SMTP e, em seguida, gravar a cópia na pasta Enviados por IMAP. A interface
+distingue a falha no envio da falha ao gravar a cópia, para não reenviar uma mensagem que
+o SMTP já aceitou. As caixas de entrada e de enviados são lidas pelo IMAP e reaparecem
+depois de uma nova sessão, o que comprova a persistência no servidor.
+
+\subsection{Nome do servidor}
+A alteração reversível escolhida foi a troca do nome estático do Debian. O campo é
+validado por expressão regular (letras, números, ponto e hífen, até 63 caracteres), a
+interface mostra o valor anterior e o resultado, e o backend executa uma única operação
+predefinida, autorizada no \cod{sudoers}: \cod{/\allowbreak{}usr/\allowbreak{}bin/\allowbreak{}hostnamectl set-\allowbreak{}hostname}.
+Nessa primeira versão, a operação era executada localmente pelo backend, e não por uma
+conexão SSH; o requisito de SSH real, com chave mantida no backend e identidade do
+servidor verificada, foi atendido no projeto final pelo teste SSH por chave da aba
+Serviços (\autoref{sec:servicos-base}).
+
+\section{Avaliação crítica da primeira versão}
+A primeira versão comprovou a integração dos serviços, mas apresentava limitações que
+orientaram a etapa seguinte: o processo executava como o usuário pessoal \cod{pedro},
+escutava em \cod{0.\allowbreak{}0.\allowbreak{}0.\allowbreak{}0:\allowbreak{}5000} sem HTTPS, não registrava as ações em auditoria
+persistente e não oferecia controle do ciclo de vida dos serviços. Além disso, um
+\textit{upload} falhou após a migração para o usuário técnico, porque um arquivo
+temporário em \cod{/\allowbreak{}tmp} pertencia a outro usuário. Essas questões foram tratadas no
+início do projeto final (capítulos~\ref{cap:arquitetura} e~\ref{cap:seguranca}).
